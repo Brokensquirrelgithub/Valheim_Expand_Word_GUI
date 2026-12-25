@@ -257,3 +257,27 @@ nav .hasIssue::after{content:'';position:absolute;right:5px;top:7px;background:#
 nav button{font-size:11px}
 @media(max-width:1050px){nav{padding-inline:3px}nav button{font-size:10.5px}}
 
+
+#editCurve{margin-top:10px;color:var(--gold)}
+#curveGraph{display:block;width:100%;max-width:310px;margin:auto;border-radius:5px;touch-action:none;cursor:crosshair;box-shadow:0 0 0 1px #394951}
+#heightCurves,#curveScope{grid-template-columns:minmax(0,1fr)}
+#heightCurves .hint{margin-top:-6px;font-size:11px}
+#heightCurves .field{flex:1}
+#curveRemove{align-self:end;height:38px}
+#curveRegion[hidden]{display:none}
+#curveOverlay{position:absolute;inset:0;pointer-events:none}
+#view.picking{cursor:crosshair}
+#curveCenter.active,#curveBefore.active{color:var(--gold);border-color:var(--gold)}
+@media(max-height:780px){#heightCurves{gap:8px}#curveGraph{max-width:224px}}
+
+
+#revealSites{width:100%;justify-content:center;gap:8px;color:var(--gold)}
+#siteLayers .hint{font-size:12px}
+#siteArea{border-top:1px solid var(--line);padding:8px 0}
+#siteArea summary{color:var(--gold);font-size:13px}
+#siteArea .field{grid-template-columns:auto 1fr;align-items:center}
+#siteArea input[type=range]{grid-column:span 2;margin:6px 0 8px}
+#siteArea output{text-align:right;color:var(--gold)}
+#areaBiomes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:148px;overflow:auto}
+#areaBiomes .check{font-size:12px;color:#dce5e3;gap:5px;overflow-wrap:anywhere}
+

@@ -38,6 +38,7 @@
   <section id="viewport" aria-label="Map preview">
     <canvas id="view" aria-label="World map"></canvas>
     <canvas id="siteOverlay" aria-hidden="true"></canvas>
+    <canvas id="curveOverlay" aria-hidden="true" hidden></canvas>
     <div id="pinTip" hidden></div>
     <button id="missingMap" class="outline" hidden><i data-icon="Upload"></i>Choose a heightmap</button>
     <div id="cursor"></div>
@@ -48,7 +49,7 @@
       </div>
       <label class="group layer"><i data-icon="Layers"></i><select id="layer" aria-label="Map layer"><option>Terrain</option><option>Biomes</option><option>Heightmap</option><option>Elevation</option><option>Forest</option></select></label>
       <button id="treeToggle" class="group" title="Toggle vegetation indicators" aria-label="Show vegetation" aria-pressed="false"><i data-icon="Trees"></i></button>
-      <button id="siteToggle" class="group" title="Toggle simulated locations" aria-label="Toggle simulated locations" aria-pressed="false"><i data-icon="MapPin"></i></button>
+      <button id="siteToggle" class="group" title="Open Sites or toggle simulated locations" aria-label="Toggle simulated locations" aria-pressed="false"><i data-icon="MapPin"></i></button>
     </div>
     <div id="compass" title="Face north">
       <button id="needle" aria-label="Face north"><b>N</b><svg viewBox="-24 -24 48 48">

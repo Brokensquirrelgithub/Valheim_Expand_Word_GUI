@@ -8,7 +8,7 @@ For **live r2modman profiles**, double-click **[Start Worldsmith.cmd](Start%20Wo
 
 For **standalone editing**, open [index.html](index.html) or the built `dist/Worldsmith.html` directly. This mode runs without Python or a server and supports manual imports and ZIP downloads. WebGL 2 provides the 3D view. Browsers without it get a simplified 2D preview. The original Tk editor remains available in `expand_world_editor.py`.
 
-When an earlier copy of Worldsmith is running, use `python build_desktop.py --name Worldsmith-Sites` to build `dist/Worldsmith-Sites.exe` alongside it.
+When an earlier copy of Worldsmith is running, use `python build_desktop.py --name Worldsmith-Curves` to build `dist/Worldsmith-Curves.exe` alongside it.
 
 ## Watch r2modman profiles
 
@@ -20,11 +20,20 @@ When an earlier copy of Worldsmith is running, use `python build_desktop.py --na
 
 The scan checks for the actual ExpandWorldData and BetterContinents DLLs, package versions where available, disabled package markers, duplicate copies and relevant config switches. Applying YAML requires one enabled Expand World Data installation. Applying a map additionally needs one enabled Better Continents installation and a loaded heightmap. Detection cannot verify game runtime compatibility or mod load order.
 
+## Height curves
+
+Open **Terrain → Height curves**. The histogram shows the original height distribution, low to high. The horizontal axis is the original pixel value and the vertical axis is its replacement. Controls use 0–255 for convenience, while the curve operates on all 65,536 levels of a 16-bit map. The curve takes effect before Better Continents height settings and biome adjustments.
+
+Click to add points, drag up to raise terrain or down to lower it, and use input and output fields for precise changes. Place points on the diagonal to anchor unaffected ranges. Use Delete to remove an interior point. **Limit to a circle** confines the adjustment to one movable region. Choose **Set center on map** and click the terrain. Feather controls the transition between the two rings. For precise positioning use the 2D view.
+
+**Hold for original** temporarily bypasses the curve. **Reset curve** restores the original height values without changing world settings or paint. **Done** returns to Terrain. Save the project before closing. Project format 2 stores the unmodified source PNG and editable curve separately. Existing format 1 projects still open, using their stored heightmap as the original. Older app versions cannot open format 2. Game map exports contain the adjusted 16-bit PNG. Applying a curved map to a profile also archives its source and curve under `Worldsmith/sources` so opening the corresponding live map can restore the curve. If the live image has changed externally, the editor uses the current image and leaves that archive in place.
+
 ## Location preview and world diagnostics
 
 Open **Sites** to run a seeded placement estimate from the current heightmap, biome rules, paint, forest and loaded `expand_locations*.yaml`. Enter the preview seed and click **Validate world** to change it. The same seed drives the biome and forest previews. It is stored in saved projects. Use that seed separately when creating the game world. Without location rows, Worldsmith displays illustrative rules that never enter the game files.
 
-- Toggle the map pin button or individual categories for starts, bosses, traders, dungeons and other locations. Categories use prefab names and dungeon fields. A pin represents a possible site such as a boss altar, not a creature spawn event. Zoom in to separate overlapping pins. Click one for coordinates or choose **Browse sites** to search by prefab, name, biome or file.
+- Pins and coordinates are hidden by default, including in downloaded reports. Use **Reveal simulated locations** to opt in. You can toggle starts, bosses, traders, dungeons and other locations. Click a pin for coordinates. Categories use prefab names and dungeon fields. Choose **Browse sites** to search by prefab, name, biome or file.
+- **Define search area** adjusts a selected rule’s inner and outer distances from the world center and optional allowed biomes. The rings show the proposed limits. **Update rule** changes that row in the draft and reruns validation. **All areas** clears distance and biome restrictions when applied. Valheim chooses positions during generation. Simulated pins never become fixed coordinates in the game files.
 - Compare simulated counts and targets. **Invalid rule** identifies a configuration error. **No samples** means none of the sampled points passed the terrain checks. **Placement failed** and **Shortfall** mean the simulated attempts did not meet the target after zone and spacing checks. None of these establishes whether the game placed an altar. Missing milestone rules can also mean a partial import or replacement by a mod.
 - **Check each requirement** shows how many samples remain after each filter. Green points show eligible terrain before competition. When no point survives, orange shows candidates just before the failing check if any. Dashed rings mark distance limits. **Edit placement rule** opens the exact YAML entry. Return to Sites to check the effect.
 - For a repeated prefab the preview initially uses the first enabled entry in filename and row order, with a selector to compare variants. Clones with different suffixes remain separate. The selection lasts for the open session. It does not alter YAML, remove duplicates or assert that the game uses the same precedence. **Report** saves a JSON snapshot of targets, source rows, checks and simulated coordinates.

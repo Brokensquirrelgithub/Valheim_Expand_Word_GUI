@@ -46,5 +46,5 @@ def build(name='Worldsmith'):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--name', choices=['Worldsmith','Worldsmith-Sites'], default='Worldsmith')
+    parser.add_argument('--name', choices=['Worldsmith','Worldsmith-Sites','Worldsmith-Curves'], default='Worldsmith')
     build(parser.parse_args().name)

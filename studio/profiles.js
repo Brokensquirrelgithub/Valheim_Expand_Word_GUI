@@ -1,7 +1,7 @@
 import {unzipSync,strFromU8} from 'fflate'
 import {defaults,starter,paletteFor} from './world.js'
 import {forestDefaults} from './forest.js'
-import {readDoc,readHeight,readPaint,pack,unpack,category,fromRows} from './files.js'
+import {readDoc,readHeight,readPaint,pack,unpack,category,fromRows,sourceMap} from './files.js'
 import {$,dialog,esc,node,button,icon,toast} from './ui.js'
 
 const token=document.querySelector('meta[name="worldsmith-local"]')?.content
@@ -126,6 +126,15 @@ async function load(p,draft){
       if(info.settings['Heightmap Override All']==='false'||info.settings.Rivers==='true')
         notices.push('This profile uses additional generation. Preview and map export assume Override All and no rivers.')
       w={name:p.name,map,missingMap,paint,forest,settings,palette,files,sourceStamp:link.stamp}
+      w.originalPNG=parts['heightmap.png']
+      if(!missingMap&&parts['source/curve.json']){
+        try{
+          const {curve,name}=JSON.parse(strFromU8(parts['source/curve.json']))
+          const saved=sourceMap(parts['source/heightmap.png'],typeof name==='string'?name:link.height,curve)
+          if(saved.map.size!==map.size||saved.map.pixels.some((v,i)=>v!==map.pixels[i]))throw Error('Changed live map')
+          Object.assign(w,saved)
+        }catch{notices.push('The live heightmap differs from its saved curve. Using the live PNG as the source. The earlier original remains in Worldsmith/sources.')}
+      }
     }
     app.init(w,link)
     toast(p.name+(draft?' · draft':' · live files loaded'))
@@ -205,7 +214,7 @@ export const profiles={
       const btn=$('dialog').querySelector('.primary')
       btn.disabled=true;btn.textContent='Applying…'
       try{
-        const result=await request('apply',link,pack(w,mode,link.old),mode)
+        const result=await request('apply',link,pack(w,mode,link.old,'',true),mode)
         this.bind(result.profile);w.sourceStamp=result.profile.stamp
         await this.save(pack(w,'project'))
         app.saved()

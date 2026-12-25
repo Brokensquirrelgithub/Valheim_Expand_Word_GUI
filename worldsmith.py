@@ -210,6 +210,15 @@ def snapshot(profile, info):
             z.write(f, 'yaml/' + f.name)
         for name, f in maps.items():
             z.write(f, name)
+        # Only pair a live map with the source saved for its own apply operation.
+        height = maps.get('heightmap.png')
+        if height and height.parent.parent == inside(profile, 'Worldsmith') and re.fullmatch(r'maps-\d{8}-\d{6}-\d{6}', height.parent.name):
+            folder = 'Worldsmith/sources/' + height.parent.name
+            source = inside(profile, folder + '/heightmap.png')
+            curve = inside(profile, folder + '/curve.json')
+            if source.is_file() and curve.is_file() and source.stat().st_size <= MAX_BYTES and curve.stat().st_size <= 65536:
+                z.write(source, 'source/heightmap.png')
+                z.write(curve, 'source/curve.json')
     return data.getvalue()
 
 
@@ -254,6 +263,14 @@ def apply_export(profile, item, data, mode):
         required = ['heightmap.png'] + (['biomemap.png', 'biomemap.txt'] if mode == 'bake' else [])
         if not all('maps/' + n in entries for n in required):
             raise ValueError('Required maps missing.')
+        if 'source/heightmap.png' in entries:
+            source = entries['source/heightmap.png']
+            curve = entries.get('source/curve.json', b'')
+            if not source.startswith(b'\x89PNG\r\n\x1a\n') or len(curve) > 65536 or not isinstance(json.loads(curve), dict):
+                raise ValueError('Invalid original heightmap or curve.')
+            folder = 'Worldsmith/sources/maps-' + stamp
+            changes[folder + '/heightmap.png'] = source
+            changes[folder + '/curve.json'] = curve
         for name in MAPS:
             raw = entries.get('maps/' + name)
             if raw is not None:

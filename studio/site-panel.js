@@ -1,6 +1,7 @@
 import {$,esc,icon,button,node,download} from './ui.js'
 import {milestones,groupSites,previewRules} from './sites.js'
 import {key} from './world.js'
+import {readDoc,setValue,serialize} from './files.js'
 
 const types={start:'Start',boss:'Bosses',trader:'Traders',dungeon:'Dungeons',other:'Other sites'}
 const colors={start:'#85e1c7',boss:'#f7ba78',trader:'#ffdf72',dungeon:'#cea9ed',other:'#a1d6fa'}
@@ -17,10 +18,9 @@ export class SitePanel{
   constructor(actions){
     Object.assign(this,actions)
     this.reset()
-    this.view.overlay=(w,h)=>this.draw(w,h)
     $('siteToggle').onclick=()=>{
-      if(!this.report&&!this.active()){this.enter();return}
-      this.toggle(!this.visible)
+      if(!this.active()){this.enter();return}
+      if(this.report)this.reveal(!this.visible)
     }
   }
   reset(){
@@ -31,6 +31,7 @@ export class SitePanel{
   }
   invalidate(){
     this.worker?.terminate()
+    this.shade=false;this.band=null
     this.worker=null;this.report=null;this.points=null;this.groups=[]
     this.toggle(false)
   }
@@ -38,10 +39,20 @@ export class SitePanel{
     this.visible=value
     $('siteToggle').classList.toggle('active',value)
     $('siteToggle').setAttribute('aria-pressed',String(value))
-    $('siteOverlay').hidden=!value
+    this.syncOverlay()
     $('pinTip').hidden=true
     this.hits=[]
     this.view.render()
+  }
+  syncOverlay(){
+    $('siteOverlay').hidden=!this.visible&&!(this.active()&&(this.shade||this.band))
+    this.view.render()
+  }
+  reveal(value){
+    if(!value)this.shade=false
+    this.toggle(value)
+    this.layers()
+    this.detail()
   }
   render(){
     const w=this.getWorld()
@@ -70,7 +81,7 @@ export class SitePanel{
     $('siteFilter').onchange=e=>{this.filter=e.target.value;this.list()}
     $('siteExport').onclick=()=>this.export()
     $('browseSites').onclick=()=>this.showFilter('all')
-    if(this.report){this.toggle(true);this.summary()}
+    if(this.report){this.toggle(false);this.summary()}
     else this.start()
   }
   start(){
@@ -104,7 +115,7 @@ export class SitePanel{
         return
       }
       this.report=data
-      if(this.active()){this.toggle(true);this.summary()}
+      if(this.active()){this.toggle(false);this.summary()}
     }
     const {rules,map,settings,paint,palette,styles,forest,missingMap}=w
     worker.postMessage({world:{rules,map,settings,paint,palette,styles,forest,missingMap},rows:this.groups.map(g=>g.chosen.row)})
@@ -143,6 +154,14 @@ export class SitePanel{
   }
   layers(){
     const box=$('siteLayers');box.replaceChildren()
+    const reveal=button(icon('Eye')+(this.visible?'Hide pins and coordinates':'Reveal simulated locations'),()=>this.reveal(!this.visible),'outline small')
+    reveal.id='revealSites'
+    reveal.setAttribute('aria-pressed',String(this.visible))
+    box.append(reveal)
+    if(!this.visible){
+      box.append(node('hint','Placement follows generation rules. Pins and report coordinates are hidden.'))
+      return
+    }
     for(const [k,label] of Object.entries(types)){
       const b=button(`<i style="background:${colors[k]}"></i>${label}`,()=>{
         if(this.enabled.has(k))this.enabled.delete(k)
@@ -174,15 +193,16 @@ export class SitePanel{
     $('pinTip').hidden=true
     this.enabled.add(this.groups[i].type)
     if(!this.active()){this.enter()}
-    this.toggle(true);this.layers();this.list();this.detail(pin)
+    this.layers();this.list();this.detail(pin)
     $('siteDetail').scrollIntoView({block:'nearest'})
   }
   candidates(){
     this.points=null
     if(this.shade)this.worker.postMessage({index:this.index})
-    this.view.render()
+    this.syncOverlay()
   }
   detail(pin){
+    this.band=null
     const g=this.groups[this.index],r=this.report.results[this.index],row=g.chosen.row
     const el=$('siteDetail')
     el.className='block stack'
@@ -195,8 +215,8 @@ export class SitePanel{
         <small>Samples remaining before competition</small>
         ${Object.entries(r.counts).map(([k,n])=>`<div class="row"><span>${({biome:'Biome',distance:'Distance',altitude:'Height',area:'Edge or interior',forest:'Forest',terrain:'Terrain difference'})[k]}</span>${n.toLocaleString()}</div>`).join('')}
         </details>`:''}`
-    if($('siteShade'))$('siteShade').onchange=e=>{this.shade=e.target.checked;this.toggle(true);this.candidates()}
-    if(r.pins.length){
+    if($('siteShade'))$('siteShade').onchange=e=>{this.shade=e.target.checked;this.candidates()}
+    if(this.visible&&r.pins.length){
       const box=node('row'),sel=document.createElement('select')
       sel.id='pinChoice';sel.setAttribute('aria-label','Simulated coordinates')
       r.pins.forEach((p,i)=>sel.add(new Option(coord(p),i,false,p===pin)))
@@ -215,14 +235,78 @@ export class SitePanel{
         sel.onchange=()=>{this.choices.set(g.id,sel.value);this.start()}
         box.append(sel);el.append(box)
       }
+      this.areaEditor(el,g.chosen)
       el.append(button(icon('Pencil')+'Edit placement rule',()=>this.jump(g.chosen),'small outline',source(g.chosen)))
     }
     this.candidates()
   }
+  areaEditor(el,{row,file,index}){
+    const w=this.getWorld(),radius=w.settings.radius
+    const box=document.createElement('details')
+    box.id='siteArea'
+    box.innerHTML=`<summary>Define search area</summary>
+      <div class="stack">
+        <small>Choose a band around the world center and optional biomes. Valheim still picks a site. Only this rule changes.</small>
+        <label class="field">Inner radius <output id="innerText"></output><input id="innerRadius" type="range" min="0" max="100" step="0.1"></label>
+        <label class="field">Outer radius <output id="outerText"></output><input id="outerRadius" type="range" min="0" max="100" step="0.1"></label>
+        <div id="areaBiomes"></div>
+        <small>No biome checked allows all biomes.</small>
+        <div class="error" id="bandError"></div>
+        <div class="row"><button class="small outline" id="clearBand">All areas</button><button class="small primary" id="applyBand">Update rule</button></div>
+      </div>`
+    el.append(box)
+    const names=String(row.biome||'').split(',').map(s=>s.trim()).filter(Boolean)
+    const choices=new Map()
+    for(const [name] of w.palette.slice(1))if(w.available.has(key(name))||w.palette.slice(1,10).some(t=>t[0]===name))choices.set(key(name),name)
+    for(const name of names)choices.set(key(name),name)
+    const checks=[]
+    for(const name of choices.values()){
+      const item=document.createElement('label')
+      item.className='check'
+      const input=document.createElement('input')
+      input.type='checkbox';input.value=name;input.checked=names.includes(name)
+      checks.push(input);item.append(input,document.createTextNode(name));$('areaBiomes').append(item)
+    }
+    const inner=$('innerRadius'),outer=$('outerRadius')
+    const max=Math.max(1,+row.minDistance||0,+row.maxDistance||0)
+    inner.max=outer.max=max*100
+    inner.value=(+row.minDistance||0)*100;outer.value=(+row.maxDistance||1)*100
+    const initial=[inner.value,outer.value,checks.map(c=>c.checked)]
+    let clear=false
+    const update=()=>{
+      if(!box.isConnected)return
+      const a=inner.valueAsNumber,b=outer.valueAsNumber
+      for(const [input,text,n] of [[inner,'innerText',a],[outer,'outerText',b]]){
+        $(text).textContent=`${n}% · ${Math.round(radius*n/100)} m`
+        input.style.setProperty('--value',n/max+'%')
+      }
+      $('bandError').textContent=a>=b?'The outer radius must exceed the inner radius.':''
+      $('applyBand').disabled=a>=b
+      this.band=box.open?{minDistance:a/100,maxDistance:b/100}:null
+      this.syncOverlay()
+    }
+    box.ontoggle=inner.oninput=outer.oninput=update
+    $('clearBand').onclick=()=>{clear=true;inner.value=0;outer.value=100;checks.forEach(c=>c.checked=false);update()}
+    $('applyBand').onclick=()=>{
+      const doc=readDoc(w.files[file])
+      const values={}
+      if(clear||initial[0]!==inner.value)values.minDistance=inner.valueAsNumber/100
+      if(clear||initial[1]!==outer.value)values.maxDistance=outer.valueAsNumber===100?0:outer.valueAsNumber/100
+      if(clear||checks.some((c,i)=>c.checked!==initial[2][i]))values.biome=checks.filter(c=>c.checked).map(c=>c.value).join(', ')
+      if(!Object.keys(values).length){box.open=false;return}
+      for(const [k,v] of Object.entries(values))setValue(doc,[index,k],v)
+      this.replaceFile(file,serialize(doc))
+      this.start()
+    }
+    update()
+  }
   export(){
     const w=this.getWorld()
-    const sites=this.groups.map((g,i)=>({prefab:g.id,name:g.label,type:g.type,source:source(g.chosen),
-      rows:g.rows.map(source),distinct:g.variants,...this.report.results[i]}))
+    const sites=this.groups.map((g,i)=>{
+      const {pins,...result}=this.report.results[i]
+      return {prefab:g.id,name:g.label,type:g.type,source:source(g.chosen),
+        rows:g.rows.map(source),distinct:g.variants,...result,placed:pins.length,...(this.visible?{pins}:{})}
+    })
     const report={mode:this.demo?'Example rules':'Estimated locations',seed:w.settings.seed,map:w.map.name,
       radius:w.settings.radius,samples:this.report.total,gridMetres:this.report.stride*64,
       locationData:this.flags()?.['Location data']??'unknown',missing:this.missing,sites}
@@ -230,7 +314,7 @@ export class SitePanel{
   }
 
   draw(width,height){
-    if(!this.visible||!this.report)return
+    if($('siteOverlay').hidden||!this.report)return
     const canvas=$('siteOverlay'),ctx=canvas.getContext('2d'),dpi=Math.min(2,devicePixelRatio)
     if(canvas.width!==Math.round(width*dpi)||canvas.height!==Math.round(height*dpi)){
       canvas.width=Math.round(width*dpi);canvas.height=Math.round(height*dpi)
@@ -241,8 +325,8 @@ export class SitePanel{
     const ox=width/2-v.scale*(A*v.center.x-B*v.center.z)
     const oy=height/2-v.scale*C*(B*v.center.x+A*v.center.z)
     const project=(x,z,h)=>[ox+scale*(x*A+z*B),oy+scale*((x*B-z*A)*C-Math.max(0,h)*D)]
-    if(this.active()&&this.shade){
-      const row=this.groups[this.index].chosen.row
+    if(this.active()&&(this.shade||this.band)){
+      const row=this.band||this.groups[this.index].chosen.row
       ctx.setLineDash([6,5]);ctx.strokeStyle='#ffdfa8';ctx.lineWidth=1.3
       for(const r of [row.minDistance,row.maxDistance]){
         if(!(r>0&&r<=1))continue
@@ -250,7 +334,7 @@ export class SitePanel{
         ctx.beginPath();ctx.ellipse(ox,oy,radius,radius*C,0,0,2*Math.PI);ctx.stroke()
       }
       ctx.setLineDash([])
-      const a=this.points,size=Math.max(1.8,Math.min(10,scale*50*this.report.stride))
+      const a=this.band?null:this.points,size=Math.max(1.8,Math.min(10,scale*50*this.report.stride))
       ctx.fillStyle=this.report.results[this.index].status==='empty'?'#ff9561d0':'#70ffcfcd'
       for(let i=0;a&&i<a.length;i+=3){
         const [x,y]=project(a[i],a[i+1],a[i+2])
@@ -258,6 +342,7 @@ export class SitePanel{
       }
     }
     this.hits=[]
+    if(!this.visible||this.band)return
     const used=new Set(),order=this.groups.map((_,i)=>i)
     const priority=i=>i===this.index?3:important(this.groups[i])?2:this.groups[i].type==='trader'?1:0
     order.sort((a,b)=>priority(a)-priority(b))

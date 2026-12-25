@@ -1,6 +1,8 @@
 import sampleURL from './South Asia.png'
 import {defaults,starter,key,compile,paletteFor,probe,clamp} from './world.js'
-import {readHeight,readPaint,fromRows,category,validName,readDoc,pack,unpack,duplicates,heightPNG} from './files.js'
+import {sourceMap,readHeight,readPaint,fromRows,category,validName,readDoc,pack,unpack,duplicates,heightPNG} from './files.js'
+import {CurvePanel} from './curve-panel.js'
+import {linear,adjusted,applyCurve} from './curves.js'
 import {forestDefaults,forestFields,forestAt,neutralMap,eligible,zoneName} from './forest.js'
 import {View} from './view.js'
 import {Editor,validate} from './editor.js'
@@ -51,8 +53,22 @@ const biomes=new BiomePanel({
 const sites=new SitePanel({
   getWorld:()=>world,view,active:()=>tab==='sites',enter:()=>switchTab('sites'),
   entries:()=>biomes.data().entries.filter(e=>e.c==='locations'),
-  jump:biomes.jump,open,changeSeed,flags:()=>profiles.active?.flags
+  jump:biomes.jump,open,changeSeed,replaceFile,flags:()=>profiles.active?.flags
 })
+const curves=new CurvePanel({
+  getWorld:()=>world,view,active:()=>tab==='curves',done:()=>switchTab('terrain'),
+  save(next){
+    const before=world.curve
+    const apply=redo=>{
+      world.curve=redo?next:before
+      world.map=applyCurve(world.originalMap,world.curve)
+    }
+    if(JSON.stringify(before)!==JSON.stringify(next)){apply(true);record(apply)}
+    view.update(world)
+    clearTimeout(statsTimer);statsTimer=setTimeout(stats,90)
+  }
+})
+view.overlay=(w,h)=>{sites.draw(w,h);if(tab==='curves')curves.overlay(w,h)}
 const vegetationCache=new Map()
 function vegetationRows(f){
   const text=world.files[f]
@@ -72,6 +88,9 @@ const settingsFields={
   relief:['Vertical exaggeration',1,12,.1,'×'],beach:['Beach width in elevation',0,12,.1,'m']
 }
 function init(w,link=null){
+  if(tab==='curves')curves.leave()
+  w.originalMap??=w.map
+  w.curve??=linear()
   profiles.bind(link)
   w.settings={...forestDefaults,...w.settings}
   vegetationCache.clear()
@@ -136,9 +155,12 @@ function record(change){
 function undo(redo=false){
   const change=(redo?future:history).pop()
   if(!change)return
+  if(tab==='curves')curves.leave()
   change(redo);(redo?history:future).push(change)
   sites.invalidate()
-  dirty=true;controls();refresh();view.painted();renderPanel()
+  dirty=true;controls();refresh();view.painted()
+  if(tab==='curves'&&world.missingMap)switchTab('terrain')
+  else renderPanel()
 }
 function replaceFile(file,text){
   const old=world.files[file]
@@ -152,14 +174,16 @@ function replaceFile(file,text){
   if(category(file)==='vegetation'){updateVegetation();view.forestChanged()}
 }
 function switchTab(next){
-  if(tab==='sites'&&next!=='sites')sites.toggle(false)
+  if(tab==='curves')curves.leave()
+  if(next==='curves')sites.toggle(false)
+  if(tab==='sites'&&next!=='sites'){sites.shade=false;sites.band=null;sites.toggle(false)}
   tab=next
   view.focus=0;view.previewId=0
   if(tab==='biomes'){view.vegetation=null;selectedVegetation=''}
-  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab))
+  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===(tab==='curves'?'terrain':tab)))
   editor.index=-1;editor.search='';editor.filter=''
   if(tab==='paint'||tab==='forest')view.mode=2
-  if(tab!=='data')view.layer=tab==='terrain'||tab==='sites'?0:tab==='forest'?4:1
+  if(tab!=='data')view.layer=['terrain','sites','curves'].includes(tab)?0:tab==='forest'?4:1
   if(tab==='forest')view.showTrees=true
   else if(tab!=='data')view.showTrees=false
   $('layer').selectedIndex=view.layer
@@ -169,6 +193,7 @@ function switchTab(next){
 function renderPanel(){
   const y=$('panel').scrollTop
   if(tab==='terrain')terrain()
+  else if(tab==='curves')curves.render()
   else if(tab==='sites')sites.render()
   else if(tab==='biomes')biomes.render()
   else if(tab==='paint')paintPanel()
@@ -227,6 +252,10 @@ function terrain(){
   ctx.putImageData(img,0,0)
   if(world.missingMap)$('source').after(node('error','No heightmap linked. Choose a PNG to preview terrain.'))
   $('source').onclick=()=>pick('.png',loadHeight)
+  if(!world.missingMap){
+    const edit=button(icon('SlidersHorizontal')+(adjusted(world.curve)?'Edit height curve · active':'Height curves'),()=>switchTab('curves'),'small outline full')
+    edit.id='editCurve';$('source').after(edit)
+  }
   $('mainRanges').append(setting('amount'),setting('sea'))
   for(const k of ['radius','edge']){
     const el=setting(k)
@@ -362,6 +391,7 @@ function point(p,e){
   }
 }
 view.onPick=(p,e)=>{
+  if(tab==='curves')return curves.pick(p)
   if(sites.pick(e))return
   if(tab!=='rules')return
   const {x,y,baseHeight,d,painted}=probe(world,...p)
@@ -409,10 +439,11 @@ function open(){
   $('loadCfg').onclick=()=>pick('.cfg',loadConfig)
 }
 async function loadHeight(f){
-  const map=readHeight(new Uint8Array(await f.arrayBuffer()),f.name)
+  const source=sourceMap(new Uint8Array(await f.arrayBuffer()),f.name)
+  const {map}=source
   if(world.paint.some(Boolean)&&!confirm('Replacing the heightmap will clear current paint. Continue?'))return
-  const old={map:world.map,name:world.name,paint:world.paint,missingMap:world.missingMap}
-  const next={map,name:f.name.replace(/\.png$/i,''),paint:new Uint8Array(map.size**2),missingMap:false}
+  const old={map:world.map,originalMap:world.originalMap,originalPNG:world.originalPNG,curve:world.curve,name:world.name,paint:world.paint,missingMap:world.missingMap}
+  const next={...source,name:f.name.replace(/\.png$/i,''),paint:new Uint8Array(map.size**2),missingMap:false}
   record(redo=>Object.assign(world,redo?next:old))
   Object.assign(world,next);refresh();view.fit();switchTab('terrain')
   toast('Heightmap loaded · kept your world settings and rules')
@@ -577,7 +608,8 @@ function help(){
   <p><strong>Forest</strong> · Grow or clear forest on land. Green is inside and tan is outside at factor 1.15. The first stroke creates a full map from estimated noise. Tiny trees illustrate woodland. Gold markers indicate possible sites for a selected vegetation rule, not exact spawns.</p>
   <p><strong>Profiles</strong> · The desktop app and local launcher watch r2modman. Save keeps a draft inside the linked profile. Apply writes live files with a backup. Close the game before applying.</p>
   <p><strong>Biomes</strong> · Create a custom biome, assign weather and life, then paint or add a placement rule. Painted placement requires the full biome map. Biome checks review references across loaded files.</p>
-  <p><strong>Sites</strong> · Import location files and run Validate world. Click a pin to inspect the simulated location. Green samples pass the selected terrain checks before competition for zones. Dashed rings show radial limits. With no location files loaded, the example is for illustration only.</p>
+  <p><strong>Height curves</strong> · Add or drag points to change elevations. Limit to a circle for a local adjustment. Save project keeps the original and the curve. Reset curve restores the source heights.</p>
+  <p><strong>Sites</strong> · Validate world checks generation rules with coordinates hidden. Define a search area by biome and distance. Reveal simulated locations only when you want spoilers. With no location files loaded, the example is for illustration only.</p>
   <p><strong>Limits</strong> · Better Continents V3 with Override All, no added noise, default 30 m water, centre mountains allowed. Beach, snow, terrain colors, forest factors and fractional rules are estimates. Biome height adjustments assume Expand World runs after the heightmap. Seed-only generation, zone blending and exact game placements are not simulated.</p>
   <p>Ctrl+S saves a project. Ctrl+Z and Ctrl+Y undo and redo. F fits the map.</p>`)
   const notices=$('notices')?.content.textContent
@@ -617,7 +649,7 @@ $('capture').onclick=()=>{
     canvas.width=$('view').width;canvas.height=$('view').height
     const ctx=canvas.getContext('2d')
     ctx.drawImage($('view'),0,0)
-    if(sites.visible&&sites.report)ctx.drawImage($('siteOverlay'),0,0,canvas.width,canvas.height)
+    if(!$('siteOverlay').hidden&&sites.report)ctx.drawImage($('siteOverlay'),0,0,canvas.width,canvas.height)
     canvas.toBlob(blob=>download(filename()+'-preview.png',blob))
   })
 }
@@ -638,8 +670,8 @@ if(!view.renderer){
 }
 try{
   const bytes=Uint8Array.from(atob(sampleURL.split(',')[1]),c=>c.charCodeAt(0))
-  const map=readHeight(bytes,'South Asia.png')
-  init({name:'South Asia',settings:{...defaults},map,paint:new Uint8Array(map.size**2),files:{'expand_world.yaml':fromRows(starter)}})
+  const source=sourceMap(bytes,'South Asia.png')
+  init({name:'South Asia',settings:{...defaults},...source,paint:new Uint8Array(source.map.size**2),files:{'expand_world.yaml':fromRows(starter)}})
 }catch(e){console.error(e);toast(e.message,60000)}
 
 

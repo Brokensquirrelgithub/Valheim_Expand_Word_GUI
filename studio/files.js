@@ -3,6 +3,7 @@ import {encode,decode,convertIndexedToRgb} from 'fast-png'
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate'
 import {defaults,vanilla,raster,key} from './world.js'
 import {forestDefaults,forestFields} from './forest.js'
+import {applyCurve,linear} from './curves.js'
 
 export const categories=['world','biomes','spawns','locations','vegetation','clutter','environments']
 export const category=f=>categories.find(c=>key(f).startsWith('expand_'+c))
@@ -81,6 +82,10 @@ export function readHeight(bytes,name){
   return {size,depth,pixels,name}
 }
 export const heightPNG=map=>encode({width:map.size,height:map.size,channels:1,depth:16,data:map.pixels})
+export function sourceMap(bytes,name,curve=linear()){
+  const originalMap=readHeight(bytes,name)
+  return {originalMap,originalPNG:bytes,map:applyCurve(originalMap,curve),curve}
+}
 export function biomePNG(ids,n,palette){
   const rgb=palette.map(t=>parseInt(t[1],16))
   const data=new Uint8Array(n*n*4)
@@ -131,19 +136,23 @@ ${Object.entries(forestFields).map(([k,label])=>label+' = '+forest[k]).join('\n'
 SelectedPreset = From Config
 `
 }
-export function pack(world,mode,old=false,dir=''){
+export function pack(world,mode,old=false,dir='',forProfile=false){
   const {name,settings,map,paint,palette,files}=world
   const entries={}
   const project=mode==='project'
   if(project){
-    entries['worldsmith.json']=strToU8(JSON.stringify({version:1,name,settings,palette,file:map.name,missingMap:!!world.missingMap,sourceStamp:world.sourceStamp}))
+    entries['worldsmith.json']=strToU8(JSON.stringify({version:2,name,settings,palette,file:map.name,curve:world.curve??linear(),missingMap:!!world.missingMap,sourceStamp:world.sourceStamp}))
     entries['paint.png']=encode({width:map.size,height:map.size,channels:1,depth:8,data:paint})
   }
   for(const [f,text] of Object.entries(files)){
     if(!validName(f))throw Error('Invalid YAML file name.')
     entries[(project?'yaml/':'BepInEx/config/expand_world/')+f]=strToU8(text)
   }
-  if(mode!=='yaml')entries['maps/heightmap.png']=heightPNG(map)
+  if(project||forProfile&&mode!=='yaml'&&world.originalMap&&world.originalMap!==map){
+    entries['source/heightmap.png']=world.originalPNG??heightPNG(world.originalMap??map)
+    if(!project)entries['source/curve.json']=strToU8(JSON.stringify({curve:world.curve,name:world.originalMap.name}))
+  }
+  if(!project&&mode!=='yaml')entries['maps/heightmap.png']=heightPNG(map)
   if(mode!=='yaml'&&world.forest)entries['maps/forestmap.png']=heightPNG(world.forest)
   if(!project&&mode!=='yaml'){
     const baked=mode==='bake'
@@ -168,24 +177,25 @@ Preview assumes default water height, no extra terrain modifiers or noise. Fores
 export function unpack(bytes){
   let total=0
   const parts=unzipSync(bytes,{filter:f=>{
-    if(!['worldsmith.json','paint.png','maps/heightmap.png','maps/forestmap.png'].includes(f.name)&&!(f.name.startsWith('yaml/')&&validName(f.name.slice(5))))return false
+    if(!['worldsmith.json','paint.png','source/heightmap.png','maps/heightmap.png','maps/forestmap.png'].includes(f.name)&&!(f.name.startsWith('yaml/')&&validName(f.name.slice(5))))return false
     total+=f.originalSize
-    if(total>260000000)throw Error('Project exceeds the import limit.')
+    if(total>384*1024**2)throw Error('Project exceeds the import limit.')
     return true
   }})
   if(!parts['worldsmith.json'])throw Error('Open a Worldsmith project ZIP saved with Save project.')
-  const {version,name,settings,palette,file,sourceStamp,missingMap}=JSON.parse(strFromU8(parts['worldsmith.json']))
+  const {version,name,settings,palette,file,sourceStamp,missingMap,curve}=JSON.parse(strFromU8(parts['worldsmith.json']))
   const bad=()=>{throw Error('Invalid Worldsmith project.')}
-  if(version!==1||typeof name!=='string'||typeof file!=='string'||!Array.isArray(palette)||palette.length>255||
+  if(![1,2].includes(version)||typeof name!=='string'||typeof file!=='string'||!Array.isArray(palette)||palette.length>255||
      !palette.every(t=>typeof t[0]==='string'&&!/[:\r\n]/.test(t[0])&&[t[1],t[2]].every(c=>/^[0-9a-f]{6}$/i.test(c)))||
      JSON.stringify(palette.slice(0,10))!==JSON.stringify(vanilla))bad()
   for(const k in defaults)if(k==='seed'?typeof settings[k]!=='string':!Number.isFinite(settings[k]))bad()
   if(settings.radius<=0||settings.edge<10)bad()
-  const map=readHeight(parts['maps/heightmap.png'],file)
+  const source=sourceMap(parts[version===1?'maps/heightmap.png':'source/heightmap.png'],file,version===1?linear():curve)
+  const {map}=source
   const p=png(parts['paint.png'])
   if(p.width!==map.size||p.channels!==1||p.depth!==8||p.data.some(v=>v>=palette.length))bad()
   const files={}
   for(const [f,data] of Object.entries(parts))if(f.startsWith('yaml/'))files[f.slice(5)]=strFromU8(data)
   const forest=parts['maps/forestmap.png']?readHeight(parts['maps/forestmap.png'],'forestmap.png'):null
-  return {name,settings,palette,map,paint:p.data,files,forest,sourceStamp,missingMap:!!missingMap}
+  return {name,settings,palette,...source,paint:p.data,files,forest,sourceStamp,missingMap:!!missingMap}
 }

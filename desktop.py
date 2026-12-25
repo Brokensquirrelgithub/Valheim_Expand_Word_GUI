@@ -33,6 +33,16 @@ def smoke_test(window, result):
             raise RuntimeError('The built-in map or biome editor failed to load.')
         window.evaluate_js("""
             document.getElementById('modal').close();
+            document.querySelector('[data-tab=terrain]').click();
+            document.getElementById('editCurve').click();
+            const preset = document.getElementById('curvePreset');
+            preset.selectedIndex = 1;
+            preset.dispatchEvent(new Event('change'));
+        """)
+        if not window.evaluate_js("document.getElementById('curveOutput').value === '12' && !document.getElementById('curveBefore').disabled"):
+            raise RuntimeError('Height curve did not load.')
+        window.evaluate_js("""
+            document.getElementById('curveReset').click();
             document.querySelector('[data-tab=sites]').click();
         """)
         for _ in range(150):
@@ -41,6 +51,8 @@ def smoke_test(window, result):
             time.sleep(.1)
         else:
             raise RuntimeError('Location simulation did not finish.')
+        if not window.evaluate_js("document.getElementById('siteOverlay').hidden && !document.getElementById('pinChoice')"):
+            raise RuntimeError('Location spoilers are visible by default.')
         result.append('OK')
     except Exception:
         result.append(traceback.format_exc())
