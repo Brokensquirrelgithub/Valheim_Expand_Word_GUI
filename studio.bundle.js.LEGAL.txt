@@ -197,6 +197,7 @@ lucide/dist/esm/icons/minus.js:
 lucide/dist/esm/icons/mountain.js:
 lucide/dist/esm/icons/mouse.js:
 lucide/dist/esm/icons/move.js:
+lucide/dist/esm/icons/paw-print.js:
 lucide/dist/esm/icons/pencil.js:
 lucide/dist/esm/icons/plus.js:
 lucide/dist/esm/icons/redo-2.js:

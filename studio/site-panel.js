@@ -1,5 +1,5 @@
 import {$,esc,icon,button,node,download} from './ui.js'
-import {milestones,groupSites,previewRules} from './sites.js'
+import {milestones,groupSites,previewRules,bossVariants,bossSummary} from './sites.js'
 import {key} from './world.js'
 import {readDoc,setValue,serialize} from './files.js'
 
@@ -13,6 +13,17 @@ const marker=g=>g.type==='boss'?g.label.replace(/^The /,'').slice(0,2):({start:'
 const symbol=g=>`<span class="siteSymbol" style="color:${colors[g.type]}">${esc(marker(g))}</span>`
 const pct=n=>+(Number(n)*100).toFixed(2)+'%'
 const issue=(g,r)=>g.rows.length>1||r.status!=='ok'&&(important(g)||r.status!=='off')||r.notes.length>0
+function job(w,groups){
+  const {rules,map,settings,paint,palette,styles,forest,missingMap}=w
+  return {world:{rules,map,settings,paint,palette,styles,forest,missingMap},
+    rows:groups.map(g=>g.chosen.row),variants:bossVariants(groups)}
+}
+function createWorker(){
+  const url=URL.createObjectURL(new Blob([SITE_WORKER],{type:'text/javascript'}))
+  const worker=new Worker(url)
+  URL.revokeObjectURL(url)
+  return worker
+}
 
 export class SitePanel{
   constructor(actions){
@@ -84,23 +95,79 @@ export class SitePanel{
     if(this.report){this.toggle(false);this.summary()}
     else this.start()
   }
+  ordered(entries){
+    const groups=groupSites(entries,this.choices)
+    const order=new Map(entries.map((e,i)=>[e,i]))
+    return groups.sort((a,b)=>order.get(a.chosen)-order.get(b.chosen))
+  }
+  bossCheck(box,groups,results,interactive=false){
+    const checks=bossSummary(groups,results)
+    const risks=checks.filter(b=>b.state==='risk')
+    const unknown=checks.filter(b=>b.state==='unknown')
+    const short=checks.filter(b=>b.state==='partial')
+    const off=['off','false','0'].includes(key(this.flags()?.['Location data']))
+    const message=[
+      off?'Location data disabled':'',
+      risks.length?'No placement in at least one rule for '+risks.map(b=>b.name).join(', '):'',
+      short.length?'Below target for '+short.map(b=>b.name).join(', '):'',
+      unknown.length?unknown.length+' unchecked':''
+    ].filter(Boolean)
+    box.className='bossCheck stack'
+    box.innerHTML=`<div class="row"><strong>Boss check</strong><small>Locations hidden</small></div>
+      <div class="${risks.length?'error':message.length?'siteNote':'hint'}">${esc(message.join(' · ')||'All seven bosses met their targets in this estimate.')}</div>
+      <details><summary>Review boss results</summary><div class="bossRows"></div>
+      <small>Each distinct rule gets a separate trial at the same step. The estimate uses this project’s terrain and seed. A single site can be intentional. Existing worlds, load order and actual generation need in-game verification.</small></details>`
+    for(const b of checks){
+      const html=`<span>${esc(b.name)}</span><span>${esc(b.text)}</span>`
+      const cls='row '+b.state
+      const item=interactive&&b.index>=0?button(html,()=>{
+        this.shade=false;this.toggle(false);this.select(b.index)
+      },cls,'Review rule details'):node(cls,html)
+      box.querySelector('.bossRows').append(item)
+    }
+  }
+  preflight(){
+    const box=node('hint','Checking bosses without revealing locations…')
+    const dialog=$('dialog'),action=dialog.querySelector('.primary')
+    dialog.querySelector('h2').parentElement.after(box)
+    const entries=this.entries()
+    if(!entries.length){
+      box.textContent='Bosses unchecked · no location rules loaded.'
+      return
+    }
+    if(this.report&&!this.demo)return this.bossCheck(box,this.groups,this.report.results)
+    const groups=this.ordered(entries),worker=createWorker()
+    const disabled=action.disabled
+    action.disabled=true
+    const finish=data=>{
+      clearTimeout(timer)
+      worker.terminate()
+      $('modal').removeEventListener('close',cancel)
+      if(!box.isConnected)return
+      action.disabled=disabled
+      if(data?.results)this.bossCheck(box,groups,data.results)
+      else box.textContent='Boss check incomplete. Review rules in Sites.'
+    }
+    const cancel=()=>finish(null)
+    const timer=setTimeout(cancel,30000)
+    $('modal').addEventListener('close',cancel)
+    worker.onmessage=e=>finish(e.data)
+    worker.onerror=cancel
+    worker.postMessage(job(this.getWorld(),groups))
+  }
   start(){
     this.invalidate()
     const w=this.getWorld()
     let entries=this.entries()
     this.demo=!entries.length
     if(this.demo)entries=previewRules.map((row,index)=>({row,file:'Illustration',index}))
-    this.groups=groupSites(entries,this.choices)
-    const order=new Map(entries.map((e,i)=>[e,i]))
-    this.groups.sort((a,b)=>order.get(a.chosen)-order.get(b.chosen))
+    this.groups=this.ordered(entries)
     this.index=this.groups.findIndex(g=>g.id===this.selected)
     $('siteExport').disabled=true
     $('browseSites').disabled=true;$('browseSites').textContent='Checking locations…'
     $('runStatus').textContent='Sampling terrain and checking placement…'
     for(const id of ['siteDetail','siteLayers','siteList','siteFlags','siteCount'])$(id).replaceChildren()
-    const url=URL.createObjectURL(new Blob([SITE_WORKER],{type:'text/javascript'}))
-    const worker=this.worker=new Worker(url)
-    URL.revokeObjectURL(url)
+    const worker=this.worker=createWorker()
     const fail=msg=>{
       if(worker!==this.worker)return
       this.invalidate()
@@ -117,8 +184,7 @@ export class SitePanel{
       this.report=data
       if(this.active()){this.toggle(false);this.summary()}
     }
-    const {rules,map,settings,paint,palette,styles,forest,missingMap}=w
-    worker.postMessage({world:{rules,map,settings,paint,palette,styles,forest,missingMap},rows:this.groups.map(g=>g.chosen.row)})
+    worker.postMessage(job(w,this.groups))
   }
   summary(){
     const {total,stride,results}=this.report,groups=this.groups,w=this.getWorld()
@@ -134,7 +200,11 @@ export class SitePanel{
       warnings.append(node('siteNote','Example rules only. Import expand_locations YAML to check your world. Examples stay out of exports.'),
         button('Import locations',this.open,'outline small'))
     }
-    if(['off','false','0'].includes(key(this.flags()?.['Location data'])))warnings.append(node('siteNote','Location data is disabled in the profile. These YAML rules are a preview only.'))
+    if(!this.demo){
+      const check=node('')
+      warnings.append(check)
+      this.bossCheck(check,groups,results,true)
+    }
     if(missing.length)warnings.append(node('siteNote','No loaded rule for '+esc(missing.join(', '))+'. Check default or modded replacements.'))
     if(repeats.length){
       warnings.append(button(esc(repeats.length+' repeated prefab IDs · review'),()=>this.showFilter('repeat'),'small outline repeatButton'))
@@ -309,7 +379,8 @@ export class SitePanel{
     })
     const report={mode:this.demo?'Example rules':'Estimated locations',seed:w.settings.seed,map:w.map.name,
       radius:w.settings.radius,samples:this.report.total,gridMetres:this.report.stride*64,
-      locationData:this.flags()?.['Location data']??'unknown',missing:this.missing,sites}
+      locationData:this.flags()?.['Location data']??'unknown',missing:this.missing,
+      bosses:this.demo?[]:bossSummary(this.groups,this.report.results),sites}
     download('Worldsmith-location-report.json',new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
   }
 

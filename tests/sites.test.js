@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {defaults,vanilla,ruleOffset,paletteFor} from '../studio/world.js'
 import {forestDefaults} from '../studio/forest.js'
 import {biomeStyles} from '../studio/biomes.js'
-import {simulate,groupSites,identify} from '../studio/sites.js'
+import {simulate,groupSites,identify,bossVariants,bossSummary} from '../studio/sites.js'
 
 const makeWorld=(s={})=>({
   settings:{...defaults,...forestDefaults,radius:1000,edge:100,...s},palette:vanilla,
@@ -11,6 +11,24 @@ const makeWorld=(s={})=>({
   map:{size:64,pixels:new Uint16Array(4096).fill(10000)},paint:new Uint8Array(4096)
 })
 const site={prefab:'StartTemple',quantity:1,biome:'Meadows',minAltitude:0}
+
+test('boss warnings catch a failed variant without revealing or reserving its locations',()=>{
+  const rare={...site,prefab:'Dragonqueen'},bad={...rare,minAltitude:9000}
+  const groups=groupSites([rare,bad,bad,{...site,prefab:'GDKing',enabled:false},site].map((row,index)=>({file:'test',index,row})))
+  const variants=bossVariants(groups),rows=groups.map(g=>g.chosen.row)
+  assert.equal(variants[0].length,1)
+  const {results}=simulate(makeWorld(),rows,variants)
+  assert.deepEqual(results.map(r=>r.pins),simulate(makeWorld(),rows).results.map(r=>r.pins))
+  const checks=bossSummary(groups,results)
+  assert.equal(checks.length,7)
+  assert.equal(checks.find(b=>b.name==='Moder').text,'1 of 2 variants failed')
+  assert.equal(checks.find(b=>b.name==='The Elder').state,'risk')
+  assert.equal(checks.find(b=>b.name==='Eikthyr').state,'unknown')
+  assert.doesNotMatch(JSON.stringify([checks,results[0].alternatives]),/"pins"|"x"|"z"/)
+  assert.equal(bossSummary(groups,simulate(makeWorld(),rows).results).find(b=>b.name==='Moder').state,'ok')
+  const noMap=simulate({...makeWorld(),missingMap:true},rows,variants)
+  assert.equal(bossSummary(groups,noMap.results).find(b=>b.name==='Moder').state,'unknown')
+})
 
 test('custom terrain follows the base seed, fixed numeric seeds stay fixed',()=>{
   const defs=[{biome:'Pines',terrain:'BlackForest'}]

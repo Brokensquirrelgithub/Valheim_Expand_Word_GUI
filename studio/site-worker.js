@@ -3,7 +3,7 @@ let report
 self.onmessage=({data})=>{
   try{
     if(data.world){
-      report=simulate(data.world,data.rows)
+      report=simulate(data.world,data.rows,data.variants)
       const {results,total,stride}=report
       self.postMessage({results,total,stride})
     }else{

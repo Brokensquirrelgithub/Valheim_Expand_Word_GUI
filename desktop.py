@@ -53,6 +53,17 @@ def smoke_test(window, result):
             raise RuntimeError('Location simulation did not finish.')
         if not window.evaluate_js("document.getElementById('siteOverlay').hidden && !document.getElementById('pinChoice')"):
             raise RuntimeError('Location spoilers are visible by default.')
+        window.evaluate_js("""
+            document.querySelector('[data-tab=spawns]').click();
+            document.getElementById('spNew').click();
+            document.querySelector('#dialog .primary').click();
+        """)
+        for _ in range(150):
+            if window.evaluate_js("document.querySelector('#spStatus')?.textContent.includes('Gold')"):
+                break
+            time.sleep(.1)
+        else:
+            raise RuntimeError('Spawn habitat preview did not finish.')
         result.append('OK')
     except Exception:
         result.append(traceback.format_exc())

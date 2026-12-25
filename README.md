@@ -8,7 +8,7 @@ For **live r2modman profiles**, double-click **[Start Worldsmith.cmd](Start%20Wo
 
 For **standalone editing**, open [index.html](index.html) or the built `dist/Worldsmith.html` directly. This mode runs without Python or a server and supports manual imports and ZIP downloads. WebGL 2 provides the 3D view. Browsers without it get a simplified 2D preview. The original Tk editor remains available in `expand_world_editor.py`.
 
-When an earlier copy of Worldsmith is running, use `python build_desktop.py --name Worldsmith-Curves` to build `dist/Worldsmith-Curves.exe` alongside it.
+When an earlier copy of Worldsmith is running, use `python build_desktop.py --name Worldsmith-Spawns` to build `dist/Worldsmith-Spawns.exe` alongside it.
 
 ## Watch r2modman profiles
 
@@ -20,6 +20,16 @@ When an earlier copy of Worldsmith is running, use `python build_desktop.py --na
 
 The scan checks for the actual ExpandWorldData and BetterContinents DLLs, package versions where available, disabled package markers, duplicate copies and relevant config switches. Applying YAML requires one enabled Expand World Data installation. Applying a map additionally needs one enabled Better Continents installation and a loaded heightmap. Detection cannot verify game runtime compatibility or mod load order.
 
+## Creature spawns
+
+Open **Spawns** and search by prefab, biome, rule name or file. Select a rule from the list. Its source file and row identify it even if several rules share the same creature. **New rule** lets you choose a destination among loaded spawn files. With no files loaded it creates `expand_spawns.yaml`. Import your existing spawn files first if you want to keep their rules.
+
+Change the chance per attempt, interval in seconds, cap and spacing. Use the day, night and forest checkboxes to restrict habitat. Expand the sections below for custom biomes, level and group ranges, elevation, slope, depth, weather, world keys and player behavior. Spawn distances from the center use meters. **Duplicate** copies the entire rule, including fields only visible through **YAML**. Every change is undoable.
+
+**Test time, weather & progress** filters the preview without altering YAML. Gold shows the share of the world inside the configured radius matching the selected rule, sampled on a 512 × 512 grid. Hover for a reason if an area is excluded. Small patches may fall between samples. Slope uses physical heights, forest uses the estimated forest factor, and mixed zones use approximate corner samples. The preview cannot predict individual spawns, simulate population or player suppression, consume world keys or check local objects, events and lava.
+
+The desktop profile scanner checks for the separate [Expand World Spawns plugin](https://github.com/JereKuusela/valheim-expand_world_spawns/blob/main/README.md) and the integrated [Expand World Data spawn setting](https://github.com/JereKuusela/valheim-expand_world_data/blob/main/docs/spawns.md). Under **Weather & world keys**, choose a format manually for standalone projects. The separate plugin uses a single required key. Integrated rules can have multiple rows, with alternatives separated by commas within a row. Changing the format leaves existing fields intact. Review mixed formats in YAML before applying. The [spawn loader](https://github.com/JereKuusela/valheim-expand_world_spawns/blob/main/ExpandWorldSpawns/Loader.cs) determines the implicit minimum altitude from the maximum altitude.
+
 ## Height curves
 
 Open **Terrain → Height curves**. The histogram shows the original height distribution, low to high. The horizontal axis is the original pixel value and the vertical axis is its replacement. Controls use 0–255 for convenience, while the curve operates on all 65,536 levels of a 16-bit map. The curve takes effect before Better Continents height settings and biome adjustments.
@@ -29,6 +39,8 @@ Click to add points, drag up to raise terrain or down to lower it, and use input
 **Hold for original** temporarily bypasses the curve. **Reset curve** restores the original height values without changing world settings or paint. **Done** returns to Terrain. Save the project before closing. Project format 2 stores the unmodified source PNG and editable curve separately. Existing format 1 projects still open, using their stored heightmap as the original. Older app versions cannot open format 2. Game map exports contain the adjusted 16-bit PNG. Applying a curved map to a profile also archives its source and curve under `Worldsmith/sources` so opening the corresponding live map can restore the curve. If the live image has changed externally, the editor uses the current image and leaves that archive in place.
 
 ## Location preview and world diagnostics
+
+**Boss check** runs in Sites and before export or profile apply. It checks all seven base bosses without revealing their coordinates. Distinct rules for the same boss get independent trials at the selected rule's position in the placement order. The warning distinguishes failed variants, shortages, missing rules and disabled entries. A target of one can pass. The check never moves a boss or changes the difficulty.
 
 Open **Sites** to run a seeded placement estimate from the current heightmap, biome rules, paint, forest and loaded `expand_locations*.yaml`. Enter the preview seed and click **Validate world** to change it. The same seed drives the biome and forest previews. It is stored in saved projects. Use that seed separately when creating the game world. Without location rows, Worldsmith displays illustrative rules that never enter the game files.
 
@@ -92,6 +104,8 @@ Use **Export world** and choose the Better Continents configuration layout for y
 Extract the `maps` folder to a dedicated path. Enter its absolute path in the export dialog or in Better Continents' Directory setting. Merge the exported `BepInEx/config` files into the test profile. Enable the relevant data categories, select **From Config** in Better Continents, and create a new world. These are configuration assets, not a game save or plugin binaries. Built-in validation checks common mistakes and does not verify every mod-specific field or installed prefab.
 
 ## Model and limits
+
+Land and water percentages sample the playable radius. The outer drop-off is excluded. The spawn overlay rechecks the local altitude and water depth as it draws. A land rule starting at zero stays above the waterline, even when one sample covers both sides of a shore. Explicit negative altitude ranges can include water for shoreline, aquatic and other special rules.
 
 - The supported configuration targets Better Continents 0.7.29 and 0.7.31 with V3 generation, an empty noise stack, **Heightmap Override All**, centre mountains allowed, edge drop-off on, and no alpha, rivers, ocean channels or polar gaps. Source checks used [Better Continents settings](https://github.com/JereKuusela/BetterContinents/blob/d7fd9b6/BetterContinents.BetterContinentsSettings.cs), [world generation](https://github.com/JereKuusela/BetterContinents/blob/d7fd9b6/BetterContinents.WorldGeneratorPatch.cs) and [biome colours](https://jerekuusela.github.io/BetterContinents-Docs/settings/biomemap.html).
 - The north-up image spans twice the sum of radius and edge size, 21,000 m by default. Heights use bilinear samples. Before the edge falloff, normalized luminance `h` gives `base = h × (amount × blend × (1 − mask + mask × h) + add)`. Height above water is `200 × (base − 0.15 + 1 − 2 × sea) − 30`, with sea expressed from 0 to 1. Preview exaggeration never changes this value.

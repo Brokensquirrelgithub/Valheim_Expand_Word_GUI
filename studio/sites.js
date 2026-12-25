@@ -174,27 +174,64 @@ export function surface(w){
   return {points,evaluate,stride}
 }
 
-export function simulate(w,rows){
+// Compare distinct rows in the same placement slot. Each trial gets the same
+// previous placements. Only the selected row reserves zones in the main run.
+export function bossVariants(groups){
+  return groups.map(g=>{
+    if(g.type!=='boss'||g.variants<2)return []
+    const signature=r=>JSON.stringify(Object.entries(r).sort(([a],[b])=>a.localeCompare(b)))
+    const seen=new Set([signature(g.chosen.row)]),other=[]
+    for(const e of g.rows){
+      const value=signature(e.row)
+      if(!seen.has(value)){seen.add(value);other.push(e.row)}
+    }
+    return other
+  })
+}
+
+// A single placement can be an intentional difficulty choice. Distinguish it
+// from a failure, and never report a substitute prefab as proof of progression.
+export function bossSummary(groups,results){
+  return milestones.slice(1).map(([id,name])=>{
+    const index=groups.findIndex(g=>key(g.id)===key(id))
+    const r=results[index]
+    if(!r)return {name,index,state:'unknown',text:'No base rule'}
+    const attempts=[{placed:r.pins.length,status:r.status,target:r.target},...(r.alternatives||[])]
+    const all=attempts.length,positive=attempts.filter(a=>a.placed>0).length
+    const result=(state,text)=>({name,index,state,text,variants:all,positive})
+    if(attempts.some(a=>a.status==='unknown'))return result('unknown','Map needed')
+    if(!positive){
+      if(attempts.every(a=>a.status==='off'))return result('risk','All rules off')
+      if(attempts.every(a=>a.status==='invalid'))return result('risk','Invalid rules')
+      return result('risk','No placement found')
+    }
+    if(positive<all)return result('risk',`${all-positive} of ${all} variants failed`)
+    if(attempts.some(a=>a.placed<a.target))return result('partial','Below target')
+    return result('ok',attempts.some(a=>a.placed===1)?'One site possible':'Target met')
+  })
+}
+
+export function simulate(w,rows,variants=[]){
   const land=w.missingMap?null:surface(w)
   const taken=new Set(),placed=new Map(),results=[]
   const order=rows.map((r,i)=>i).sort((a,b)=>Number(!!rows[b].prioritized)-Number(!!rows[a].prioritized)||a-b)
-  for(const index of order){
-    const r=rows[index],requested=+(r.quantity??0),target=r.unique?Math.min(1,requested):requested
-    const result=results[index]={target,requested,pins:[],status:'ok',reason:'',notes:[]}
+  function place(r,taken,placed){
+    const requested=+(r.quantity??0),target=r.unique?Math.min(1,requested):requested
+    const result={target,requested,pins:[],status:'ok',reason:'',notes:[]}
     const problem=audit(r)
     if(r.enabled===false||!requested&&!problem){
       result.status='off';result.reason=r.enabled===false?'Disabled in this rule.':'Quantity is zero or absent.'
-      continue
+      return result
     }
-    if(problem){result.status='invalid';result.reason=problem;continue}
+    if(problem){result.status='invalid';result.reason=problem;return result}
     if(r.altBiome||r.surroundCheckVegetation||r.minVegetation>0||r.maxVegetation<1)
       result.notes.push('Alternative biome and vegetation mask checks are omitted.')
     if(r.randomSeed||w.settings.randomLocations)result.notes.push('Random generation is enabled. In-game results can vary.')
-    if(!land){result.status='unknown';result.reason='Load a heightmap to check placement.';continue}
+    if(!land){result.status='unknown';result.reason='Load a heightmap to check placement.';return result}
     const {eligible,counts,reason}=land.evaluate(r)
     result.counts=counts
     result.stage=Object.keys(counts).reverse().find(k=>counts[k]>0)
-    if(!eligible.length){result.status='empty';result.reason=reason;continue}
+    if(!eligible.length){result.status='empty';result.reason=reason;return result}
     const random=rng(w.settings.seed+'|site|'+r.prefab)
     const {away,close,names}=constraints(r)
     let occupied=0,spacing=0,proximity=0
@@ -220,6 +257,15 @@ export function simulate(w,rows){
       result.reason=`${maxTrials} candidates tried · ${occupied} occupied · ${spacing} too close · ${proximity} missing a required neighbor.`
       if(maxTrials<eligible.length)result.reason+=' Attempt limit reached.'
     }
+    return result
+  }
+  for(const index of order){
+    const other=(variants[index]||[]).map(variant=>{
+      const trial=place(variant,new Set(taken),new Map(Array.from(placed,([k,v])=>[k,v.slice()])))
+      return {status:trial.status,placed:trial.pins.length,target:trial.target,reason:trial.reason}
+    })
+    results[index]=place(rows[index],taken,placed)
+    if(other.length)results[index].alternatives=other
   }
   return {results,total:land?.points.length??0,stride:land?.stride??1,
     candidates(index){

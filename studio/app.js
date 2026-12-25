@@ -9,6 +9,7 @@ import {Editor,validate} from './editor.js'
 import {profiles} from './profiles.js'
 import {BiomePanel} from './biome-panel.js'
 import {SitePanel} from './site-panel.js'
+import {SpawnPanel} from './spawn-panel.js'
 import {biomeStyles} from './biomes.js'
 import {$,icon,swatch,pretty,node,button,esc,dialog,toast,download} from './ui.js'
 
@@ -55,6 +56,15 @@ const sites=new SitePanel({
   entries:()=>biomes.data().entries.filter(e=>e.c==='locations'),
   jump:biomes.jump,open,changeSeed,replaceFile,flags:()=>profiles.active?.flags
 })
+const spawns=new SpawnPanel({
+  getWorld:()=>world,view,replaceFile,jump:biomes.jump,data:()=>biomes.data(),profile:()=>profiles.active,open,
+  format(value){
+    const old=world.spawnFormat
+    record(redo=>world.spawnFormat=redo?value:old)
+    world.spawnFormat=value
+  }
+})
+editor.spawnPreview=(file,index)=>{spawns.select(file,index);switchTab('spawns')}
 const curves=new CurvePanel({
   getWorld:()=>world,view,active:()=>tab==='curves',done:()=>switchTab('terrain'),
   save(next){
@@ -96,6 +106,7 @@ function init(w,link=null){
   vegetationCache.clear()
   biomes.reset();forestLimit=''
   sites.reset()
+  spawns.reset()
   selectedVegetation='';searchHabitat='';view.vegetation=null;view.showTrees=false
   forestTool='grow';paintTool=true
   world=w;history.length=0;future.length=0;dirty=false;brush=2;editor.reset()
@@ -136,12 +147,18 @@ function stats(){
   const step=Math.max(1,Math.floor(map.size/210))
   for(let j=0;j<map.size;j+=step)for(let i=0;i<map.size;i+=step){
     const d=Math.hypot(i*2/(map.size-1)-1,j*2/(map.size-1)-1)*(s.radius+s.edge)
-    if(d>s.radius+s.edge)continue
+    if(d>s.radius)continue
     if(probe(world,i/(map.size-1),j/(map.size-1)).height>0)land++
     total++
   }
-  const pc=Math.round(100*land/(total||1))
-  $('coverage').innerHTML=swatch('8fac64')+pc+'% land &nbsp; '+swatch('387c92')+(100-pc)+'% water'
+  const pc=n=>n===0?'0':n===total?'100':Math.max(.1,Math.min(99.9,Math.round(1000*n/total)/10))
+  $('coverage').title='Sampled inside the world radius, excluding the outer drop-off'
+  $('coverage').innerHTML=swatch('8fac64')+pc(land)+'% land &nbsp; '+swatch('387c92')+pc(total-land)+'% water'
+  if($('seaCheck')){
+    const msg=!land?'No dry land sampled. Lower sea level to expose land.':land===total?'No water sampled inside the world radius. Raise sea level to flood low terrain.':`${pc(total-land)}% water inside the world radius. Higher sea levels flood more land.`
+    $('seaCheck').textContent=msg
+    $('seaCheck').className=land===total||!land?'siteNote':'hint'
+  }
 }
 function controls(){
   $('undo').disabled=!history.length;$('redo').disabled=!future.length
@@ -174,6 +191,7 @@ function replaceFile(file,text){
   if(category(file)==='vegetation'){updateVegetation();view.forestChanged()}
 }
 function switchTab(next){
+  if(tab==='spawns'&&next!==tab)spawns.leave()
   if(tab==='curves')curves.leave()
   if(next==='curves')sites.toggle(false)
   if(tab==='sites'&&next!=='sites'){sites.shade=false;sites.band=null;sites.toggle(false)}
@@ -183,7 +201,7 @@ function switchTab(next){
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===(tab==='curves'?'terrain':tab)))
   editor.index=-1;editor.search='';editor.filter=''
   if(tab==='paint'||tab==='forest')view.mode=2
-  if(tab!=='data')view.layer=['terrain','sites','curves'].includes(tab)?0:tab==='forest'?4:1
+  if(tab!=='data')view.layer=['terrain','sites','curves','spawns'].includes(tab)?0:tab==='forest'?4:1
   if(tab==='forest')view.showTrees=true
   else if(tab!=='data')view.showTrees=false
   $('layer').selectedIndex=view.layer
@@ -195,6 +213,7 @@ function renderPanel(){
   if(tab==='terrain')terrain()
   else if(tab==='curves')curves.render()
   else if(tab==='sites')sites.render()
+  else if(tab==='spawns')spawns.render()
   else if(tab==='biomes')biomes.render()
   else if(tab==='paint')paintPanel()
   else if(tab==='forest')forestPanel()
@@ -239,7 +258,7 @@ function terrain(){
     <button id="source" class="outline" title="Choose a different heightmap">
       <canvas width="96" height="96" id="thumb"></canvas><div><strong class="ellipsis">${esc(map.name)}</strong><small>${map.size} × ${map.size} · ${map.depth}-bit</small></div>${icon('Upload')}</button></div>
     <div class="block"><h3>${icon('SlidersHorizontal')}World settings<span class="space"></span><button id="reset" class="small" title="Reset world and preview settings">${icon('RotateCcw')}</button></h3>
-    <div id="mainRanges"></div>
+    <div id="mainRanges"></div><div id="seaCheck"></div>
     <div class="row" id="sizes"></div>
     <details id="advanced"><summary>Advanced blending</summary></details></div>
     <div class="block"><h3>${icon('Eye')}Preview only</h3><div id="visual"></div>
@@ -257,6 +276,7 @@ function terrain(){
     edit.id='editCurve';$('source').after(edit)
   }
   $('mainRanges').append(setting('amount'),setting('sea'))
+  clearTimeout(statsTimer);statsTimer=setTimeout(stats,90)
   for(const k of ['radius','edge']){
     const el=setting(k)
     el.querySelector('input[type=range]').remove()
@@ -375,12 +395,13 @@ function point(p,e){
   if(!p){
     $('coords').textContent='X  —    Z  —';$('height').textContent='— m';$('biome').textContent='Move over the map';return
   }
-  const {x,y,height,id,painted}=probe(world,...p,view.previewId)
+  const {x,y,height,id,painted,d}=probe(world,...p,view.previewId)
   $('coords').textContent=`X ${Math.round(x)}   Z ${Math.round(y)}`
   $('height').textContent=height.toFixed(1)+' m'
   const t=world.palette[id]
   $('biome').innerHTML=swatch(world.styles[id].map)+esc(pretty(t[0]))+(view.previewId?' · preview':painted?' · painted':'')
-  if(view.showTrees||view.layer===4){
+  if(tab==='spawns')$('forestReadout').textContent=spawns.at(...p,height,d)
+  else if(view.showTrees||view.layer===4){
     const f=forestAt(world,...p,id)
     const hit=eligible(view.vegetation,t[0],height,f,world.settings)
     $('forestReadout').textContent=`${height<=0?'Water':f<1.15?'In forest':'Outside forest'} · ${f.toFixed(2)}${view.vegetation?(hit?' · eligible':' · excluded'):''}`
@@ -594,6 +615,7 @@ function exportWorld(){
       try{await save(document.querySelector('input[name=mode]:checked').value,$('version').selectedIndex===0,$('dir').value.trim())}
       finally{action.disabled=false}
     },'Download ZIP')
+  sites.preflight()
   if(profiles.active){
     $('version').selectedIndex=profiles.active.old?0:1
     $('applyProfile').onclick=()=>profiles.apply(document.querySelector('input[name=mode]:checked').value)
@@ -610,12 +632,13 @@ function help(){
   <p><strong>Biomes</strong> · Create a custom biome, assign weather and life, then paint or add a placement rule. Painted placement requires the full biome map. Biome checks review references across loaded files.</p>
   <p><strong>Height curves</strong> · Add or drag points to change elevations. Limit to a circle for a local adjustment. Save project keeps the original and the curve. Reset curve restores the source heights.</p>
   <p><strong>Sites</strong> · Validate world checks generation rules with coordinates hidden. Define a search area by biome and distance. Reveal simulated locations only when you want spoilers. With no location files loaded, the example is for illustration only.</p>
+  <p><strong>Spawns</strong> · Search by creature, biome or file. Gold shows estimated habitat for one rule. Hover to check exclusions. Test time, weather and world keys without saving those filters. Use Weather &amp; world keys to edit the actual requirements.</p>
   <p><strong>Limits</strong> · Better Continents V3 with Override All, no added noise, default 30 m water, centre mountains allowed. Beach, snow, terrain colors, forest factors and fractional rules are estimates. Biome height adjustments assume Expand World runs after the heightmap. Seed-only generation, zone blending and exact game placements are not simulated.</p>
   <p>Ctrl+S saves a project. Ctrl+Z and Ctrl+Y undo and redo. F fits the map.</p>`)
   const notices=$('notices')?.content.textContent
   if(notices)$('dialog').append(button('Software licenses',()=>dialog('Software licenses','<pre>'+esc(notices)+'</pre>'),'small outline'))
 }
-profiles.start({getWorld:()=>world,dirty:()=>dirty,init,validateWorld,parseConfig,parseYaml,copy:()=>save('project',false,'',true),saved:()=>{dirty=false;controls()}})
+profiles.start({getWorld:()=>world,dirty:()=>dirty,init,validateWorld,parseConfig,parseYaml,preflight:()=>sites.preflight(),copy:()=>save('project',false,'',true),saved:()=>{dirty=false;controls()}})
 $('open').onclick=open
 $('missingMap').onclick=()=>pick('.png',loadHeight)
 $('help').onclick=help

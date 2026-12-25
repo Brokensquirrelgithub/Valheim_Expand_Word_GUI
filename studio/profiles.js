@@ -38,7 +38,7 @@ function drawList(){
     row.innerHTML=`<div class="row"><strong>${esc(p.name)}</strong>${p.name===profiles.active?.name?'<small>Active</small>':''}</div>`
     if(p.error){row.append(node('error',esc(p.error)));list.append(row);continue}
     const warnings=disabled(p)
-    row.insertAdjacentHTML('beforeend',`<div class="modList">${badge(p.ew,'Expand World Data')}${badge(p.bc,'Better Continents')}</div>
+    row.insertAdjacentHTML('beforeend',`<div class="modList">${badge(p.ew,'Expand World Data')}${badge(p.bc,'Better Continents')}${p.spawns&&p.spawns.state!=='missing'?badge(p.spawns,'Expand World Spawns'):''}</div>
       <small>${p.count} YAML · ${esc(p.height|| (p.expected?'Missing '+p.expected.split(/[\\/]/).pop():'No linked heightmap'))}</small>`)
     if(warnings.length)row.append(node('hint','Disabled in config · '+esc(warnings.join(', '))))
     const actions=node('profileActions')
@@ -232,5 +232,6 @@ export const profiles={
         'Creates a new maps folder, switches Better Continents to it, and merges Override All settings. Other maps from the previous folder will no longer be loaded. '+(Object.hasOwn(link.flags,'World data')?'World data will be switched ':'Set World data manually to ')+(mode.value==='bake'?'off.':'on.')
     }
     mode.onchange()
+    app.preflight()
   }
 }

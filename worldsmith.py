@@ -94,7 +94,7 @@ def plugin_files(profile):
     found = []
     for folder, dirs, files in os.walk(inside(profile, 'BepInEx/plugins')):
         for filename in files:
-            if filename.lower().startswith(('bettercontinents.dll', 'expandworlddata.dll')):
+            if filename.lower().startswith(('bettercontinents.dll', 'expandworlddata.dll', 'expandworldspawns.dll')):
                 found.append(Path(folder)/filename)
     return found
 
@@ -172,6 +172,7 @@ def inspect(profile):
     dlls = plugin_files(profile)
     bc = mod_status(profile, mods, dlls, 'BetterContinents', 'BetterContinents')
     ew = mod_status(profile, mods, dlls, 'ExpandWorldData', 'Expand_World_Data')
+    spawns = mod_status(profile, mods, dlls, 'ExpandWorldSpawns', 'Expand_World_Spawns')
     cfg = read(inside(profile, BC))
     old = bool(re.match(r'^0\.7\.(?:[0-9]|[12]\d)$', bc['version'])) if bc['version'] else '[01 BetterContinents.Project]' in cfg and '[00 BetterContinents.Debug]' not in cfg
     values = config_values(cfg, old)
@@ -187,13 +188,15 @@ def inspect(profile):
     files = [f for f in files if YAML.fullmatch(f.name) and f.resolve().is_relative_to(profile) and f.is_file()]
     draft = inside(profile, DRAFT)
     sig = hashlib.sha256(repr((bc, ew, old)).encode())
+    if spawns['state'] != 'missing':
+        sig.update(repr(spawns).encode())
     for f in [inside(profile, k) for k in (BC, EW, 'mods.yml')] + files + list(maps.values()) + dlls:
         if f.is_file():
             stat = f.stat()
             sig.update(str((str(f), stat.st_size, stat.st_mtime_ns)).encode())
     stamp = sig.hexdigest()
     revision = draft.stat().st_mtime_ns if draft.is_file() else 0
-    return (dict(name=profile.name, bc=bc, ew=ew, old=old, flags=flags, count=len(files),
+    return (dict(name=profile.name, bc=bc, ew=ew, spawns=spawns, old=old, flags=flags, count=len(files),
                  scaleLocations=enabled('Scale location altitude requirement'),
                  randomLocations=enabled('Random locations'),
                  height=maps['heightmap.png'].name if 'heightmap.png' in maps else '',
@@ -418,6 +421,9 @@ class Handler(BaseHTTPRequestHandler):
             query = {k:v[0] for k,v in parse_qs(url.query).items()}
             result = self.server.library.handle(url.path, query, self.rfile.read(size))
             self.send_data(result, 'application/zip' if isinstance(result,bytes) else 'application/json')
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            # The window can close while a profile scan is returning.
+            return
         except (OSError, ValueError, zipfile.BadZipFile, KeyError) as error:
             self.send_data(dict(error=str(error)), code=400)
 

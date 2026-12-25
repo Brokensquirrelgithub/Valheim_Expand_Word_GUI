@@ -1,11 +1,11 @@
 import {createElement,MapPin,Settings,Trees,Mountain,Brush,ListFilter,Files,Pencil,Undo2,Redo2,FolderOpen,Save,Download,
   CircleHelp,ChevronRight,Box,Map,Layers,Plus,Minus,Scan,Grid3x3,Fingerprint,Camera,Globe,
-  Waves,Image,SlidersHorizontal,Eye,RotateCcw,Upload,X,Mouse,Move,Rotate3d,Trash2,
+  PawPrint,Waves,Image,SlidersHorizontal,Eye,RotateCcw,Upload,X,Mouse,Move,Rotate3d,Trash2,
   ChevronDown,ChevronUp,Copy,FileCode2,FolderInput,FileInput,Eraser,Hand,SunSnow,FilePlus2,Check} from 'lucide'
 
 const icons={MapPin,Settings,Trees,Mountain,Brush,ListFilter,Files,Pencil,Undo2,Redo2,FolderOpen,Save,Download,
   CircleHelp,ChevronRight,Box,Map,Layers,Plus,Minus,Scan,Grid3x3,Fingerprint,Camera,Globe,
-  Waves,Image,SlidersHorizontal,Eye,RotateCcw,Upload,X,Mouse,Move,Rotate3d,Trash2,
+  PawPrint,Waves,Image,SlidersHorizontal,Eye,RotateCcw,Upload,X,Mouse,Move,Rotate3d,Trash2,
   ChevronDown,ChevronUp,Copy,FileCode2,FolderInput,FileInput,Eraser,Hand,SunSnow,FilePlus2,Check}
 export const $=id=>document.getElementById(id)
 export const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')

@@ -141,7 +141,7 @@ export function pack(world,mode,old=false,dir='',forProfile=false){
   const entries={}
   const project=mode==='project'
   if(project){
-    entries['worldsmith.json']=strToU8(JSON.stringify({version:2,name,settings,palette,file:map.name,curve:world.curve??linear(),missingMap:!!world.missingMap,sourceStamp:world.sourceStamp}))
+    entries['worldsmith.json']=strToU8(JSON.stringify({version:2,name,settings,palette,file:map.name,curve:world.curve??linear(),missingMap:!!world.missingMap,sourceStamp:world.sourceStamp,spawnFormat:world.spawnFormat}))
     entries['paint.png']=encode({width:map.size,height:map.size,channels:1,depth:8,data:paint})
   }
   for(const [f,text] of Object.entries(files)){
@@ -183,7 +183,7 @@ export function unpack(bytes){
     return true
   }})
   if(!parts['worldsmith.json'])throw Error('Open a Worldsmith project ZIP saved with Save project.')
-  const {version,name,settings,palette,file,sourceStamp,missingMap,curve}=JSON.parse(strFromU8(parts['worldsmith.json']))
+  const {version,name,settings,palette,file,sourceStamp,missingMap,curve,spawnFormat}=JSON.parse(strFromU8(parts['worldsmith.json']))
   const bad=()=>{throw Error('Invalid Worldsmith project.')}
   if(![1,2].includes(version)||typeof name!=='string'||typeof file!=='string'||!Array.isArray(palette)||palette.length>255||
      !palette.every(t=>typeof t[0]==='string'&&!/[:\r\n]/.test(t[0])&&[t[1],t[2]].every(c=>/^[0-9a-f]{6}$/i.test(c)))||
@@ -197,5 +197,6 @@ export function unpack(bytes){
   const files={}
   for(const [f,data] of Object.entries(parts))if(f.startsWith('yaml/'))files[f.slice(5)]=strFromU8(data)
   const forest=parts['maps/forestmap.png']?readHeight(parts['maps/forestmap.png'],'forestmap.png'):null
-  return {name,settings,palette,...source,paint:p.data,files,forest,sourceStamp,missingMap:!!missingMap}
+  return {name,settings,palette,...source,paint:p.data,files,forest,sourceStamp,missingMap:!!missingMap,
+    spawnFormat:['data','spawns'].includes(spawnFormat)?spawnFormat:undefined}
 }

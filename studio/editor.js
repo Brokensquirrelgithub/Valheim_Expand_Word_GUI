@@ -1,5 +1,6 @@
 import {categories,category,readDoc,serialize,setValue,validName} from './files.js'
 import {key} from './world.js'
+import {spawnError} from './spawns.js'
 import {zones,zoneName} from './forest.js'
 import {$,esc,pretty,icon,swatch,node,button,dialog,download} from './ui.js'
 
@@ -39,7 +40,7 @@ export function validate(c,r){
     if(r.minDistance<0||r.maxDistance<0||((r.maxDistance??1)<1 && (r.minDistance??0)>=r.maxDistance))return 'Check the distance range.'
   }else if(!String(r[required]??'').trim())return pretty(required)+' is required.'
   if(r.minAltitude!=null&&r.maxAltitude!=null&&Number(r.minAltitude)>=Number(r.maxAltitude))return 'Minimum altitude must be below maximum.'
-  if(c==='spawns'&&(r.spawnChance<0||r.spawnChance>100))return 'Spawn chance must be between 0 and 100.'
+  if(c==='spawns'&&spawnError(r))return spawnError(r)
   if(c==='vegetation'&&r.inForest&&(r.forestTresholdMin??0)>(r.forestTresholdMax??1))return 'Minimum forest factor exceeds maximum.'
   for(const k of ['Level','Tilt','']){
     if(k===''&&c==='vegetation'&&r.max<1)continue
@@ -153,6 +154,7 @@ export class Editor {
           button(icon('Trash2'),()=>{doc.delete(i);save(-1)},'danger','Delete entry'))
         const error=node('error',esc(validate(c,r)))
         box.append(actions,error)
+        if(c==='spawns')box.append(button(icon('PawPrint')+' Open spawn controls',()=>this.spawnPreview(file,i),'outline small'))
         if(c==='vegetation'){
           const match=node('stack',`<label class="field">Forest placement<select id="placement"><option value="anywhere">Anywhere</option><option value="inside">Inside forest</option><option value="outside">Outside forest</option><option value="custom">Custom range</option></select></label>`)
           const select=match.querySelector('select')

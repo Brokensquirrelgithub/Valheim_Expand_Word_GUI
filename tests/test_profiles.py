@@ -33,6 +33,17 @@ class ProfileTests(unittest.TestCase):
     def state(self):
         return self.library.list()['profiles'][0]
 
+    def test_standalone_spawns_detection(self):
+        before = self.state()
+        self.assertEqual(before['spawns']['state'], 'missing')
+        dll = self.dll.with_name('ExpandWorldSpawns.dll')
+        dll.write_bytes(b'fixture')
+        installed = self.state()
+        self.assertEqual(installed['spawns']['state'], 'installed')
+        self.assertNotEqual(before['stamp'], installed['stamp'])
+        dll.rename(dll.with_suffix('.dll.old'))
+        self.assertEqual(self.state()['spawns']['state'], 'disabled')
+
     def test_location_options(self):
         (self.profile/EW).write_text('[Data]\nLocation data = Off\nScale location altitude requirement = true\nRandom locations = true\n')
         item = self.state()

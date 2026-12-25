@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {clamp,probe,raster} from './world.js'
 import {baseForest,forestAt,markers} from './forest.js'
+import {elevationCode} from './spawns.js'
 
 // Store the high and low bytes in separate channels for filtered 16-bit heights
 // even on GPUs without float texture filtering. UV (0,0) is the northwest.
@@ -49,6 +50,9 @@ void main(){
 const frag=heights+`
 uniform sampler2D swatches;
 uniform sampler2D forestBase,forestMask;
+uniform sampler2D habitatTex;
+uniform float showHabitat;
+uniform vec4 habitatBand;
 uniform float maskSize,forestAmount,forestAdd,forestMultiply;
 uniform float beach, layer, grid, focusId, contours, snow, opacity;
 float random2(vec2 p){
@@ -126,6 +130,14 @@ void main(){
   vec2 km=p*(radius+edge)/1000.;
   if(grid==1.)col=mix(col,vec3(.86,.88,.78),max(line(km.x,1.),line(km.y,1.))*.25);
   if(focusId>0.&&floor(slot*256.)!=focusId)col=mix(col,vec3(dot(col,vec3(.299,.587,.114))),.74)*.42;
+  if(showHabitat>0.){
+    float hit=step(.99,texture2D(habitatTex,st).r);
+    float depth=max(0.,-h);
+    if((h<=0.&&habitatBand.x>=0.)||h<habitatBand.x||h>habitatBand.y||
+       depth<habitatBand.z||(habitatBand.w>0.&&depth>habitatBand.w)||r*(radius+edge)>radius)hit=0.;
+    vec3 muted=h<=0.?col*.85:mix(col,vec3(dot(col,vec3(.299,.587,.114))),.5)*.5;
+    col=mix(muted,mix(col,vec3(1.,.69,.22),.72),hit);
+  }
   gl_FragColor=vec4(col,1.);
 }`
 
@@ -212,10 +224,19 @@ export class View {
     if(u.value?.isTexture)u.value.dispose()
     u.value=v
   }
+  setSpawnMask(result){
+    if(this.spawnMask===result)return
+    this.spawnMask=result
+    const n=result?.n??1
+    if(this.renderer)this.uniform('habitatTex',texture(result?.mask??new Uint8Array(1),n,n,T.RedFormat))
+    this.stale=true
+    this.render()
+  }
   update(world){
     this.world=world
     const {map,paint,palette}=world,n=map.size
     if(this.renderer){
+      if(!this.uniforms.habitatTex)this.uniform('habitatTex',texture(new Uint8Array(1),1,1,T.RedFormat))
       if(this.map!==map){
         const rg=new Uint8Array(n*n*2)
         for(let i=0;i<map.pixels.length;i++){rg[i*2]=map.pixels[i]>>8;rg[i*2+1]=map.pixels[i]}
@@ -348,6 +369,8 @@ export class View {
       this.uniform('snow',this.world.snow)
       this.uniform('layer',this.layer)
       this.uniform('focusId',this.focus||0)
+      this.uniform('showHabitat',Number(!!this.spawnMask))
+      this.uniform('habitatBand',this.spawnMask?.band??[0,0,0,0])
       this.uniform('previewId',this.previewId||0)
       this.uniform('grid',Number(this.grid))
       this.uniform('contours',Number(this.contours))
@@ -368,15 +391,20 @@ export class View {
       for(let j=0;j<n;j++)for(let i=0;i<n;i++){
         const u=i/(n-1),v=j/(n-1)
         if(Math.hypot(u-.5,v-.5)>.5)continue
-        const {height:z,id}=probe(this.world,u,v,this.previewId)
-        let rgb=z<0?0x195669:z<this.world.settings.beach?0xd7bf8e:z>this.world.snow?0xe4edf3:0x658349
+        const {height:z,id,d}=probe(this.world,u,v,this.previewId)
+        let rgb=z<=0?0x195669:z<this.world.settings.beach?0xd7bf8e:z>this.world.snow?0xe4edf3:0x658349
         const style=this.world.styles[id]
         if(style.custom&&z>this.world.settings.beach&&z<this.world.snow)rgb=parseInt(style.terrain,16)
         if(this.layer===1)rgb=parseInt(style.map,16)
         if(this.layer===2)rgb=Math.round(this.world.map.pixels[Math.round(v*(this.world.map.size-1))*this.world.map.size+Math.round(u*(this.world.map.size-1))]/257)*65793
         if(this.layer===3)rgb=z<0?0x194456:z>100?0xf5eecc:0xb69c63
         if(this.layer===4&&z>0)rgb=forestAt(this.world,u,v,id)<1.15?0x347752:0xc4ac69
-        const dim=this.focus&&id!==this.focus ? .4 : 1
+        let dim=this.focus&&id!==this.focus ? .4 : 1
+        if(this.spawnMask){
+          const {n:size,mask}=this.spawnMask
+          if(d<=this.world.settings.radius&&!elevationCode(this.spawnMask.band,z)&&mask[Math.min(size-1,Math.floor(v*size))*size+Math.min(size-1,Math.floor(u*size))]===255)rgb=0xefaf43
+          else dim=z<=0?.85:.5
+        }
         img.data.set([(rgb>>16)*dim,((rgb>>8)&255)*dim,(rgb&255)*dim,255],4*(j*n+i))
       }
       this.buffer=document.createElement('canvas')
