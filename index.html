@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worldsmith · Valheim world editor</title>
+<link rel="stylesheet" href="studio/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 44 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M2 31 14 11l4 6L25 4l17 27H2Zm8 0 8-14 8 14M20 13l5 4 3-4 6 5M14 36h16"/></svg>Worldsmith</div>
+  <span class="divider"></span>
+  <button id="title" title="Rename project"><span id="name">South Asia</span><i data-icon="Pencil"></i></button>
+  <span class="space"></span>
+  <button id="profiles" title="Settings and r2modman profiles"><i data-icon="Settings"></i><span id="profileName">Profiles</span></button>
+  <button id="undo" title="Undo (Ctrl+Z)" disabled><i data-icon="Undo2"></i></button>
+  <button id="redo" title="Redo (Ctrl+Y)" disabled><i data-icon="Redo2"></i></button>
+  <span class="divider"></span>
+  <button id="open"><i data-icon="FolderOpen"></i>Open</button>
+  <button id="save" title="Save editable project (Ctrl+S)"><i data-icon="Save"></i>Save<span class="wide"> project</span></button>
+  <button id="export" class="primary"><i data-icon="Download"></i>Export<span class="wide"> world</span></button>
+</header>
+<main>
+  <aside>
+    <nav>
+      <button data-tab="terrain" class="active"><i data-icon="Mountain"></i>Terrain</button>
+      <button data-tab="biomes"><i data-icon="Layers"></i>Biomes</button>
+      <button data-tab="paint"><i data-icon="Brush"></i>Paint</button>
+      <button data-tab="forest"><i data-icon="Trees"></i>Forest</button>
+      <button data-tab="rules"><i data-icon="ListFilter"></i>Rules</button>
+      <button data-tab="data"><i data-icon="Files"></i>YAML</button>
+    </nav>
+    <div id="panel"></div>
+    <button id="help"><i data-icon="CircleHelp"></i>Guide &amp; accuracy<span class="space"></span><i data-icon="ChevronRight"></i></button>
+  </aside>
+  <section id="viewport" aria-label="Map preview">
+    <canvas id="view" aria-label="World map"></canvas>
+    <button id="missingMap" class="outline" hidden><i data-icon="Upload"></i>Choose a heightmap</button>
+    <div id="cursor"></div>
+    <div class="tools">
+      <div class="group">
+        <button id="m3" class="active"><i data-icon="Box"></i>3D</button>
+        <button id="m2"><i data-icon="Map"></i>2D</button>
+      </div>
+      <label class="group layer"><i data-icon="Layers"></i><select id="layer" aria-label="Map layer"><option>Terrain</option><option>Biomes</option><option>Heightmap</option><option>Elevation</option><option>Forest</option></select></label>
+      <button id="treeToggle" class="group" title="Toggle vegetation indicators" aria-label="Show vegetation" aria-pressed="false"><i data-icon="Trees"></i></button>
+    </div>
+    <div id="compass" title="Face north">
+      <button id="needle" aria-label="Face north"><b>N</b><svg viewBox="-24 -24 48 48">
+        <circle r="19" fill="none" stroke="currentColor" opacity=".4"/>
+        <path d="M-23 0H23 M0 -23V23" stroke="currentColor" opacity=".5"/>
+        <path d="M0 22-5 0 0 -22 5 0Z" fill="#d6b37b"/><path d="M0 22-5 0 0 3 5 0Z" fill="#879297"/>
+        <path d="M0 -22 5 0 0 3Z" fill="#957448"/>
+      </svg></button>
+    </div>
+    <div class="side">
+      <div class="group column">
+        <button id="plus" title="Zoom in"><i data-icon="Plus"></i></button>
+        <span id="zoom">100%</span>
+        <button id="minus" title="Zoom out"><i data-icon="Minus"></i></button>
+      </div>
+      <div class="group column">
+        <button id="fit" title="Fit world (F)"><i data-icon="Scan"></i></button>
+        <button id="grid" title="Kilometre grid"><i data-icon="Grid3x3"></i></button>
+        <button id="contours" title="10 m contours"><i data-icon="Fingerprint"></i></button>
+        <button id="capture" title="Save map image"><i data-icon="Camera"></i></button>
+      </div>
+    </div>
+    <div id="scale"></div>
+    <div id="tips"></div>
+    <div id="toast" role="status"></div>
+  </section>
+</main>
+<footer>
+  <span id="engine"><i data-icon="Globe"></i>Better Continents<span class="dot">·</span>Override All</span>
+  <span id="coords">X &nbsp;— &nbsp;&nbsp;&nbsp; Z &nbsp;—</span><span class="divider"></span>
+  <span id="height">— m</span><span class="divider"></span><span id="biome">Move over the map</span>
+  <span id="forestReadout"></span><span class="space"></span><span id="coverage"></span>
+</footer>
+<dialog id="modal"><div id="dialog"></div></dialog>
+<input hidden type="file" id="input">
+<input hidden type="file" id="folder" webkitdirectory multiple>
+<script src="studio.bundle.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "valheim-world-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "test:profiles": "node tests/profiles.mjs",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "fast-png": "^6.4.0",
+    "fflate": "^0.8.2",
+    "three": "0.180.0",
+    "yaml": "^2.8.1",
+    "lucide": "^0.468.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.51.0"
+  }
+}

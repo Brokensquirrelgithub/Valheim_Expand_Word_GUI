@@ -1,0 +1,96 @@
+import {chromium} from 'playwright-core'
+import {pathToFileURL} from 'node:url'
+import {mkdirSync,readFileSync,existsSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {unzipSync,strFromU8} from 'fflate'
+import {unpack,readDoc,readPaint,readHeight} from '../studio/files.js'
+import {vanilla} from '../studio/world.js'
+mkdirSync('build',{recursive:true})
+const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',headless:true})
+try{
+  const page=await browser.newPage({viewport:{width:1366,height:768}})
+  page.setDefaultTimeout(12000)
+  const errors=[]
+  page.on('pageerror',e=>{console.error(e);errors.push(e)})
+  page.on('console',m=>{if(m.type()==='error'){console.error(m.text());errors.push(m.text())}})
+  page.on('dialog',d=>d.accept())
+  const click=s=>page.locator(s).first().click()
+  const shot=async name=>{await page.waitForTimeout(400);await page.screenshot({path:'build/'+name+'.png'})}
+  const download=async (s,path)=>{
+    const dl=page.waitForEvent('download')
+    await click(s)
+    await (await dl).saveAs(path)
+    return readFileSync(path)
+  }
+  await page.goto(pathToFileURL('dist/Worldsmith.html').href)
+  await page.waitForSelector('#thumb')
+  await shot('start')
+  assert.equal(await page.isDisabled('#m3'),false)
+  await click('[data-tab=rules]')
+  await click('#view')
+  await page.waitForSelector('#activeEntry')
+  await click('.entry.active')
+  await click('.entry:nth-child(4)')
+  await shot('fields')
+  const input=page.getByLabel('Min Altitude (m)',{exact:true})
+  await input.fill('85');await input.press('Tab')
+  await click('#raw')
+  assert.match(await page.innerText('pre'),/minAltitude: 85/)
+  await page.keyboard.press('Escape')
+  await click('[data-tab=data]')
+  await click('#newRow')
+  await click('summary')
+  await shot('nested')
+  await click('[data-tab=paint]')
+  await click('#palette button:nth-child(7)')
+  const box=await page.locator('#view').boundingBox()
+  const x=box.x+box.width/2,y=box.y+box.height/2
+  await page.mouse.move(x,y)
+  await page.mouse.down()
+  await page.mouse.move(x+60,y+40,{steps:4});await page.mouse.up()
+  await shot('brush')
+  await page.mouse.move(x,y)
+  assert.match(await page.innerText('#biome'),/painted/)
+  await click('#undo')
+  await page.mouse.move(x,y)
+  assert.doesNotMatch(await page.innerText('#biome'),/painted/)
+  await click('#redo')
+  const path='build/painted.worldsmith.zip'
+  const project=unpack(await download('#save',path))
+  assert.equal(project.paint[735*1470+735],7)
+  assert.equal(readDoc(project.files['expand_world.yaml']).toJS()[3].minAltitude,85)
+  assert.equal(readDoc(project.files['expand_biomes.yaml']).toJS()[0].terrain,'Meadows')
+  await click('#open')
+  const inputFile=page.waitForEvent('filechooser')
+  await click('#loadProject')
+  await (await inputFile).setFiles(path)
+  await page.waitForSelector('#thumb')
+  await click('#export')
+  await shot('export')
+  const files=unzipSync(await download('#dialog .primary','build/game.zip'))
+  assert.equal(readPaint(files['maps/biomemap.png'],1470,vanilla)[735*1470+735],7)
+  assert.deepEqual(readHeight(files['maps/heightmap.png'],'').pixels,project.map.pixels)
+  assert.match(strFromU8(files['BepInEx/config/expand_world/expand_world.yaml']),/minAltitude: 85/)
+  await click('#open')
+  const filePrompt=page.waitForEvent('filechooser')
+  await click('#loadYaml')
+  await (await filePrompt).setFiles([{name:'expand_vegetation_patch.yaml',mimeType:'text/yaml',buffer:Buffer.from('- prefab: Birch1\n  randTilt: 1\n  randTilt: 3\n')}])
+  await page.locator('#conflicts select').selectOption('1')
+  await click('#dialog .primary')
+  await click('#raw')
+  assert.match(await page.innerText('pre'),/randTilt: 3/)
+  assert.doesNotMatch(await page.innerText('pre'),/randTilt: 1/)
+  await page.keyboard.press('Escape')
+  const largeMap='Valheim Height Maps/Norseway-Height-Map3.png'
+  if(existsSync(largeMap)){
+    await click('[data-tab=terrain]')
+    const next=page.waitForEvent('filechooser')
+    await click('#source')
+    await (await next).setFiles(largeMap)
+    await page.getByText('Norseway-Height-Map3.png',{exact:true}).waitFor()
+    await shot('large')
+    assert.match(await page.innerText('#source'),/4096/)
+  }
+  assert.deepEqual(errors,[])
+  console.log('PASS · WebGL, rule and data forms, paint, undo/redo, save, reopen, export and decode')
+} finally {await browser.close()}
