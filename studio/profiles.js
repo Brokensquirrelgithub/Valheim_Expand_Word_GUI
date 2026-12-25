@@ -95,6 +95,8 @@ async function load(p,draft){
       link=info.profile
       const cfg=Object.entries(info.settings).map(([k,v])=>k+' = '+v).join('\n')
       const {next:settings}=app.parseConfig(cfg,{...defaults,...forestDefaults,amount:1,sea:.5})
+      settings.scaleLocations=!!link.scaleLocations
+      settings.randomLocations=!!link.randomLocations
       const yaml=Object.entries(parts).filter(([f])=>f.startsWith('yaml/')).map(([f,bytes])=>new File([bytes],f.slice(5)))
       const {imported:files,errors}=await app.parseYaml(yaml)
       notices.push(...errors)

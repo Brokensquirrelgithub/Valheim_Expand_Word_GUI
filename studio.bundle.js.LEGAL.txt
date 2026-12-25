@@ -199,6 +199,7 @@ lucide/dist/esm/icons/hand.js:
 lucide/dist/esm/icons/image.js:
 lucide/dist/esm/icons/layers.js:
 lucide/dist/esm/icons/list-filter.js:
+lucide/dist/esm/icons/map-pin.js:
 lucide/dist/esm/icons/map.js:
 lucide/dist/esm/icons/minus.js:
 lucide/dist/esm/icons/mountain.js:

@@ -8,6 +8,8 @@ For **live r2modman profiles**, double-click **[Start Worldsmith.cmd](Start%20Wo
 
 For **standalone editing**, open [index.html](index.html) or the built `dist/Worldsmith.html` directly. This mode runs without Python or a server and supports manual imports and ZIP downloads. WebGL 2 provides the 3D view. Browsers without it get a simplified 2D preview. The original Tk editor remains available in `expand_world_editor.py`.
 
+When an earlier copy of Worldsmith is running, use `python build_desktop.py --name Worldsmith-Sites` to build `dist/Worldsmith-Sites.exe` alongside it.
+
 ## Watch r2modman profiles
 
 1. In the launcher edition, click **Profiles**. The default is `%APPDATA%\r2modmanPlus-local\Valheim\profiles`. For a custom data location, browse or paste the folder containing your profiles, then click **Watch**. The launcher remembers it in `%LOCALAPPDATA%\Worldsmith\profiles.txt`. The editor checks for profile, mod and file changes every six seconds while connected.
@@ -17,6 +19,17 @@ For **standalone editing**, open [index.html](index.html) or the built `dist/Wor
 5. Before replacing live files the launcher stores a dated ZIP in `Worldsmith/backups` with originals and a list of new files. Apply never deletes old split files. Review these for conflicts. If external edits are detected, save a portable copy and reopen live files before applying. No automatic merging occurs.
 
 The scan checks for the actual ExpandWorldData and BetterContinents DLLs, package versions where available, disabled package markers, duplicate copies and relevant config switches. Applying YAML requires one enabled Expand World Data installation. Applying a map additionally needs one enabled Better Continents installation and a loaded heightmap. Detection cannot verify game runtime compatibility or mod load order.
+
+## Location preview and world diagnostics
+
+Open **Sites** to run a seeded placement estimate from the current heightmap, biome rules, paint, forest and loaded `expand_locations*.yaml`. Enter the preview seed and click **Validate world** to change it. The same seed drives the biome and forest previews. It is stored in saved projects. Use that seed separately when creating the game world. Without location rows, Worldsmith displays illustrative rules that never enter the game files.
+
+- Toggle the map pin button or individual categories for starts, bosses, traders, dungeons and other locations. Categories use prefab names and dungeon fields. A pin represents a possible site such as a boss altar, not a creature spawn event. Zoom in to separate overlapping pins. Click one for coordinates or choose **Browse sites** to search by prefab, name, biome or file.
+- Compare simulated counts and targets. **Invalid rule** identifies a configuration error. **No samples** means none of the sampled points passed the terrain checks. **Placement failed** and **Shortfall** mean the simulated attempts did not meet the target after zone and spacing checks. None of these establishes whether the game placed an altar. Missing milestone rules can also mean a partial import or replacement by a mod.
+- **Check each requirement** shows how many samples remain after each filter. Green points show eligible terrain before competition. When no point survives, orange shows candidates just before the failing check if any. Dashed rings mark distance limits. **Edit placement rule** opens the exact YAML entry. Return to Sites to check the effect.
+- For a repeated prefab the preview initially uses the first enabled entry in filename and row order, with a selector to compare variants. Clones with different suffixes remain separate. The selection lasts for the open session. It does not alter YAML, remove duplicates or assert that the game uses the same precedence. **Report** saves a JSON snapshot of targets, source rows, checks and simulated coordinates.
+
+The offline worker samples one seeded point per 64 m zone within the world radius, with a coarser stride on very large worlds. It estimates biome edges from zone corners and terrain variation from height samples around the exterior radius (10 m fallback, 2–80 m bounds). Checks include forest thresholds, optional scaled altitudes, priority, center-first order, single-zone occupancy and proximity groups. The model caps unique entries at one, uses bounded attempt counts and does not reproduce Unity's random stream. It omits alternative biome masks, vegetation masks, other mods' quantity adjustments and existing save data. See [Expand World location rules](https://github.com/JereKuusela/valheim-expand_world_data/blob/main/docs/locations.md).
 
 ## Custom biomes
 

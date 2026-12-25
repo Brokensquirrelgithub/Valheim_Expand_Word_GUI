@@ -6,16 +6,18 @@ import {View} from './view.js'
 import {Editor,validate} from './editor.js'
 import {profiles} from './profiles.js'
 import {BiomePanel} from './biome-panel.js'
+import {SitePanel} from './site-panel.js'
 import {biomeStyles} from './biomes.js'
 import {$,icon,swatch,pretty,node,button,esc,dialog,toast,download} from './ui.js'
 
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon))
 const view=new View($('view'),point,stroke)
-const editor=new Editor(()=>world,replaceFile,open,seed=>{
+function changeSeed(seed){
   const previous=world.settings.seed
   record(redo=>world.settings.seed=redo?seed:previous)
   world.settings.seed=seed;refresh()
-})
+}
+const editor=new Editor(()=>world,replaceFile,open,changeSeed)
 const history=[],future=[]
 let world,tab='terrain',dirty=false,brush=2,brushSize=350,paintTool=true,land=false
 let pending,statsTimer
@@ -46,6 +48,11 @@ const biomes=new BiomePanel({
     $('layer').selectedIndex=id;mode()
   }
 })
+const sites=new SitePanel({
+  getWorld:()=>world,view,active:()=>tab==='sites',enter:()=>switchTab('sites'),
+  entries:()=>biomes.data().entries.filter(e=>e.c==='locations'),
+  jump:biomes.jump,open,changeSeed,flags:()=>profiles.active?.flags
+})
 const vegetationCache=new Map()
 function vegetationRows(f){
   const text=world.files[f]
@@ -69,6 +76,7 @@ function init(w,link=null){
   w.settings={...forestDefaults,...w.settings}
   vegetationCache.clear()
   biomes.reset();forestLimit=''
+  sites.reset()
   selectedVegetation='';searchHabitat='';view.vegetation=null;view.showTrees=false
   forestTool='grow';paintTool=true
   world=w;history.length=0;future.length=0;dirty=false;brush=2;editor.reset()
@@ -92,7 +100,7 @@ function refresh(){
   biomes.schedule()
   world.available=new Set([...world.rules,...definitions].map(r=>key(r.biome)))
   if(brush>=10&&!world.available.has(key(world.palette[brush]?.[0])))brush=1
-  world.lookup=compile(world.rules,world.settings,world.palette)
+  world.lookup=compile(world.rules,world.settings,world.palette,world.styles)
   world.snow=Math.max(1,Number(world.rules.find(r=>key(r.biome)==='mountain')?.minAltitude)||50)
   $('name').textContent=world.name
   $('missingMap').hidden=!world.missingMap
@@ -121,6 +129,7 @@ function controls(){
   document.title=(dirty?'• ':'')+world.name+' · Worldsmith'
 }
 function record(change){
+  sites.invalidate()
   history.push(change);if(history.length>50)history.shift()
   future.length=0;dirty=true;controls()
 }
@@ -128,6 +137,7 @@ function undo(redo=false){
   const change=(redo?future:history).pop()
   if(!change)return
   change(redo);(redo?history:future).push(change)
+  sites.invalidate()
   dirty=true;controls();refresh();view.painted();renderPanel()
 }
 function replaceFile(file,text){
@@ -142,13 +152,14 @@ function replaceFile(file,text){
   if(category(file)==='vegetation'){updateVegetation();view.forestChanged()}
 }
 function switchTab(next){
+  if(tab==='sites'&&next!=='sites')sites.toggle(false)
   tab=next
   view.focus=0;view.previewId=0
   if(tab==='biomes'){view.vegetation=null;selectedVegetation=''}
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab))
   editor.index=-1;editor.search='';editor.filter=''
   if(tab==='paint'||tab==='forest')view.mode=2
-  if(tab!=='data')view.layer=tab==='terrain'?0:tab==='forest'?4:1
+  if(tab!=='data')view.layer=tab==='terrain'||tab==='sites'?0:tab==='forest'?4:1
   if(tab==='forest')view.showTrees=true
   else if(tab!=='data')view.showTrees=false
   $('layer').selectedIndex=view.layer
@@ -158,6 +169,7 @@ function switchTab(next){
 function renderPanel(){
   const y=$('panel').scrollTop
   if(tab==='terrain')terrain()
+  else if(tab==='sites')sites.render()
   else if(tab==='biomes')biomes.render()
   else if(tab==='paint')paintPanel()
   else if(tab==='forest')forestPanel()
@@ -190,7 +202,7 @@ function setting(k){
     world.settings[k]=v
     if(['relief','beach','opacity'].includes(k)){view.stale=true;view.render()}
     else{
-      if(k==='radius')world.lookup=compile(world.rules,world.settings,world.palette)
+      if(k==='radius')world.lookup=compile(world.rules,world.settings,world.palette,world.styles)
       view.changed()
       clearTimeout(statsTimer);statsTimer=setTimeout(stats,90)
     }
@@ -328,6 +340,7 @@ function mode(){
   view.render()
 }
 function point(p,e){
+  sites.hover(e)
   $('cursor').style.display='none'
   $('forestReadout').textContent=''
   if(!p){
@@ -348,7 +361,8 @@ function point(p,e){
     Object.assign($('cursor').style,{display:'block',width:size,height:size,left:e.offsetX+'px',top:e.offsetY+'px'})
   }
 }
-view.onPick=p=>{
+view.onPick=(p,e)=>{
+  if(sites.pick(e))return
   if(tab!=='rules')return
   const {x,y,baseHeight,d,painted}=probe(world,...p)
   const source=world.sources[world.lookup(x,y,baseHeight,d,true)]
@@ -563,7 +577,8 @@ function help(){
   <p><strong>Forest</strong> · Grow or clear forest on land. Green is inside and tan is outside at factor 1.15. The first stroke creates a full map from estimated noise. Tiny trees illustrate woodland. Gold markers indicate possible sites for a selected vegetation rule, not exact spawns.</p>
   <p><strong>Profiles</strong> · The desktop app and local launcher watch r2modman. Save keeps a draft inside the linked profile. Apply writes live files with a backup. Close the game before applying.</p>
   <p><strong>Biomes</strong> · Create a custom biome, assign weather and life, then paint or add a placement rule. Painted placement requires the full biome map. Biome checks review references across loaded files.</p>
-  <p><strong>Limits</strong> · Better Continents V3 with Override All, no added noise, default 30 m water, centre mountains allowed. Beach, snow, terrain colors, forest factors and fractional rules are estimates. Biome height adjustments assume Expand World runs after the heightmap. Seed-only generation, zone blending and structures are not simulated.</p>
+  <p><strong>Sites</strong> · Import location files and run Validate world. Click a pin to inspect the simulated location. Green samples pass the selected terrain checks before competition for zones. Dashed rings show radial limits. With no location files loaded, the example is for illustration only.</p>
+  <p><strong>Limits</strong> · Better Continents V3 with Override All, no added noise, default 30 m water, centre mountains allowed. Beach, snow, terrain colors, forest factors and fractional rules are estimates. Biome height adjustments assume Expand World runs after the heightmap. Seed-only generation, zone blending and exact game placements are not simulated.</p>
   <p>Ctrl+S saves a project. Ctrl+Z and Ctrl+Y undo and redo. F fits the map.</p>`)
   const notices=$('notices')?.content.textContent
   if(notices)$('dialog').append(button('Software licenses',()=>dialog('Software licenses','<pre>'+esc(notices)+'</pre>'),'small outline'))
@@ -597,7 +612,14 @@ for(const k of ['grid','contours'])$(k).onclick=()=>{
 }
 $('capture').onclick=()=>{
   view.render()
-  requestAnimationFrame(()=>$('view').toBlob(blob=>download(filename()+'-preview.png',blob)))
+  requestAnimationFrame(()=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=$('view').width;canvas.height=$('view').height
+    const ctx=canvas.getContext('2d')
+    ctx.drawImage($('view'),0,0)
+    if(sites.visible&&sites.report)ctx.drawImage($('siteOverlay'),0,0,canvas.width,canvas.height)
+    canvas.toBlob(blob=>download(filename()+'-preview.png',blob))
+  })
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab))
 window.onkeydown=e=>{

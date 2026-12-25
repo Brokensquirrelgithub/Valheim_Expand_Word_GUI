@@ -31,6 +31,16 @@ def smoke_test(window, result):
                 document.getElementById('view').width &&
                 document.getElementById('name').textContent === 'South Asia')"""):
             raise RuntimeError('The built-in map or biome editor failed to load.')
+        window.evaluate_js("""
+            document.getElementById('modal').close();
+            document.querySelector('[data-tab=sites]').click();
+        """)
+        for _ in range(150):
+            if window.evaluate_js("!!document.querySelector('#siteExport:enabled') && document.querySelectorAll('.siteRow').length === 8"):
+                break
+            time.sleep(.1)
+        else:
+            raise RuntimeError('Location simulation did not finish.')
         result.append('OK')
     except Exception:
         result.append(traceback.format_exc())

@@ -77,13 +77,23 @@ export function paletteFor(rows,definitions,existing=vanilla) {
   return colors
 }
 
-export function compile(rows,s,palette) {
+// EWD inherits the base terrain's noise offset unless a numeric or named seed overrides it.
+// The Unity offsets themselves are estimates. Biomes with no dedicated offset use Swamp.
+export function ruleOffset(row,s,palette,styles){
+  const seed=String(row.seed??'').trim()
+  if(/^[+-]?\d+$/.test(seed))return Number(seed)
+  const id=palette.findIndex(t=>key(t[0])===key(row.biome))
+  const base=styles?.[id]?.base??row.biome
+  const name=key(seed&&palette.some(t=>key(t[0])===key(seed))?seed:base)
+  const group=['plains','blackforest','meadows','mistlands','ashlands','deepnorth'].includes(name)?name:'swamp'
+  return hash(s.seed+'|'+group)%20000-10000
+}
+export function compile(rows,s,palette,styles) {
   const R=s.radius
   const rules=rows.map((r,index)=>{
     const id=palette.findIndex(t=>key(t[0])===key(r.biome))
     const rad=(r.rotation||0)*Math.PI/180
-    const seed=String(r.seed??'').trim()
-    const offset=/^-?\d+$/.test(seed)?Number(seed):hash(s.seed+'|'+key(seed||r.biome))%20000-10000
+    const offset=ruleOffset(r,s,palette,styles)
     const lo=r.minSector??0,hi=r.maxSector??1
     return {
       id,index, x:(r.centerX??0)*R,y:(r.centerY??0)*R,

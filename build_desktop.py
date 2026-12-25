@@ -4,6 +4,7 @@ from importlib.metadata import distribution
 from pathlib import Path
 import subprocess
 import sys
+import argparse
 
 
 ROOT = Path(__file__).resolve().parent
@@ -23,7 +24,7 @@ def licenses():
                 yield item.read_text(encoding='utf-8')
 
 
-def build():
+def build(name='Worldsmith'):
     subprocess.run(['npm.cmd', 'run', 'build'], cwd=ROOT, check=True)
     resources = ROOT / 'build' / 'desktop'
     resources.mkdir(parents=True, exist_ok=True)
@@ -35,7 +36,7 @@ def build():
     (resources / 'Worldsmith.html').write_text(html.replace(tag, tag + extra, 1), encoding='utf-8')
     subprocess.run([
         sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onefile', '--windowed',
-        '--name', 'Worldsmith', '--icon', str(ROOT / 'studio/Worldsmith.ico'), '--noupx',
+        '--name', name, '--icon', str(ROOT / 'studio/Worldsmith.ico'), '--noupx',
         '--workpath', 'build/desktop/work', '--specpath', 'build/desktop',
         '--add-data', str(resources / 'Worldsmith.html') + ';.',
         '--hidden-import', 'webview.platforms.winforms', '--hidden-import', 'webview.platforms.edgechromium',
@@ -44,4 +45,6 @@ def build():
 
 
 if __name__ == '__main__':
-    build()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--name', choices=['Worldsmith','Worldsmith-Sites'], default='Worldsmith')
+    build(parser.parse_args().name)

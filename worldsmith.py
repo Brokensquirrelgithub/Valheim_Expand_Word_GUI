@@ -178,8 +178,11 @@ def inspect(profile):
     maps = map_paths(profile, values)
     if values.get('Enabled', '').lower() == 'false' and bc['state'] == 'installed':
         bc['state'] = 'disabled'
-    flags = {k: v for section in settings(read(inside(profile, EW))).values()
-             for k, v in section.items() if k.lower().endswith(' data')}
+    options = {k: v for section in settings(read(inside(profile, EW))).values()
+               for k, v in section.items()}
+    flags = {k: v for k, v in options.items() if k.lower().endswith(' data')}
+    def enabled(name):
+        return options.get(name, '').lower() in ('true', 'on', '1')
     files = sorted(inside(profile, DATA).glob('*.yaml'))
     files = [f for f in files if YAML.fullmatch(f.name) and f.resolve().is_relative_to(profile) and f.is_file()]
     draft = inside(profile, DRAFT)
@@ -191,6 +194,8 @@ def inspect(profile):
     stamp = sig.hexdigest()
     revision = draft.stat().st_mtime_ns if draft.is_file() else 0
     return (dict(name=profile.name, bc=bc, ew=ew, old=old, flags=flags, count=len(files),
+                 scaleLocations=enabled('Scale location altitude requirement'),
+                 randomLocations=enabled('Random locations'),
                  height=maps['heightmap.png'].name if 'heightmap.png' in maps else '',
                  expected=values.get('Heightmap File', ''), draft=bool(revision),
                  revision=str(revision), stamp=stamp), files, maps, values)

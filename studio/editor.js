@@ -14,7 +14,9 @@ const base={
     forestMultiplier:1,environments:[{environment:'Clear',weight:1}],mapColor:{r:.5,g:.6,b:.4},paint:'grass',mapColorMultiplier:1},
   spawns:{...common,name:'',maxSpawned:1,spawnChance:100,spawnInterval:100,minLevel:1,maxLevel:1,minDistance:0,maxDistance:0,
     spawnAtDay:true,spawnAtNight:true,requiredGlobalKey:'',requiredEnvironments:'',groupSizeMin:1,groupSizeMax:1,groupRadius:3,spawnDistance:10,inForest:true,outsideForest:true},
-  locations:{...common,...distance,quantity:1,prioritized:false,unique:false,centerFirst:false,biomeArea:'',altBiome:'',dungeon:'',discoverLabel:''},
+  locations:{prefab:'',enabled:true,biome:'Meadows',...altitude,minDistance:0,maxDistance:0,quantity:1,prioritized:false,unique:false,centerFirst:false,biomeArea:'',altBiome:'',dungeon:'',discoverLabel:'',
+    minTerrainDelta:0,maxTerrainDelta:10,exteriorRadius:0,inForest:false,forestTresholdMin:0,forestTresholdMax:1,
+    minDistanceFromSimilar:0,maxDistanceFromSimilar:0,group:'',groupMax:'',groups:'',awayFrom:'',closeTo:'',randomSeed:false},
   vegetation:{...common,min:1,max:1,forcePlacement:false,scaleMin:1,scaleMax:1,scaleUniform:true,randTilt:0,chanceToUseGroundTilt:0,biomeArea:'',inForest:false,forestTresholdMin:0,forestTresholdMax:1},
   clutter:{...common,amount:80,instanced:false,onCleared:false,onUncleared:true,scaleMin:1,scaleMax:1,terrainTilt:false,snapToWater:false},
   environments:{name:'',particles:'Clear',isDefault:false,isWet:false,isFreezing:false,isFreezingAtNight:false,isCold:false,isColdAtNight:false,alwaysDark:false,snowBuildup:0,windMin:0,windMax:1}
@@ -49,7 +51,7 @@ export function validate(c,r){
   return ''
 }
 
-const units=(k,c)=>k.endsWith('Altitude')?' (m)':/^(minDistance|maxDistance|centerX|centerY|sizeX|sizeY)$/.test(k)?(c==='spawns'?' (m)':' (× radius)'):
+const units=(k,c)=>/(Altitude|TerrainDelta|DistanceFromSimilar|exteriorRadius)$/.test(k)?' (m)':/^(minDistance|maxDistance|centerX|centerY|sizeX|sizeY)$/.test(k)?(c==='spawns'?' (m)':' (× radius)'):
   k.endsWith('Sector')&&k!=='wiggleSector'?' (turns)':k==='spawnChance'?' (%)':k==='spawnInterval'?' (seconds)':k==='rotation'?' (°)':''
 const options=(list,v)=>list.map(k=>`<option ${k===v?'selected':''}>${esc(k)}</option>`).join('')
 const sliders={

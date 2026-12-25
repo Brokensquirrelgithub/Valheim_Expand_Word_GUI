@@ -25,6 +25,11 @@ copyFileSync('studio/South Asia.png',cfg+'/maps/heightmap.png')
 writeFileSync(cfg+'/expand_world_data.cfg','[Data]\nWorld data = true\nVegetation data = true\n')
 writeFileSync(veg,'- prefab: Birch1\n  biome: Meadows\n')
 writeFileSync(cfg+'/expand_world/expand_world.yaml','- biome: Meadows\n')
+writeFileSync(cfg+'/expand_world/expand_locations.yaml',[
+  '- prefab: StartTemple','  biome: Meadows','  quantity: 1','  centerFirst: true',
+  '- prefab: Dragonqueen','  biome: Mountain','  quantity: 2','  minAltitude: 300',
+  '- prefab: Dragonqueen','  biome: Meadows','  quantity: 2','  minAltitude: 0'
+].join('\n'))
 const launcher=spawn('python',['worldsmith.py','--headless','--profiles',root],{windowsHide:true,stdio:['ignore','pipe','inherit']})
 let browser
 try{
@@ -45,6 +50,33 @@ try{
   await shot('profile')
   await page.getByText('Open live files').click()
   await page.getByText('Example',{exact:true}).first().waitFor()
+  await click('[data-tab=sites]')
+  await page.waitForSelector('#siteExport:enabled')
+  assert.match(await page.innerText('#siteDetail'),/No samples/)
+  assert.match(await page.innerText('#siteDetail'),/2 distinct/)
+  await page.selectOption('#siteVariant',{index:1})
+  await page.waitForSelector('#siteExport:enabled')
+  assert.match(await page.innerText('#siteDetail'),/Target met/)
+  await page.fill('#siteSeed','PineCoast')
+  await click('#runSites')
+  await page.waitForSelector('#siteExport:enabled')
+  const reportDownload=page.waitForEvent('download')
+  await click('#siteExport')
+  const download=await reportDownload
+  const report=JSON.parse(readFileSync(await download.path(),'utf8'))
+  assert.equal(report.seed,'PineCoast')
+  assert.equal(report.sites[1].pins.length,2)
+  assert.equal(report.sites[1].source,'expand_locations.yaml #3')
+  await click('#m2')
+  await click('[data-pins=boss]')
+  await page.waitForTimeout(250)
+  const rect=await page.locator('#view').boundingBox()
+  const start=report.sites[0].pins[0],scale=Math.min(rect.width*.447,rect.height*.414)/10500
+  await page.mouse.click(rect.x+rect.width/2+scale*start.x,rect.y+rect.height/2-scale*start.z)
+  assert.match(await page.innerText('.siteName'),/Starting temple/)
+  await click('#siteList [title="Dragonqueen"]')
+  await click('#siteDetail button:has-text("Edit placement rule")')
+  assert.equal(await page.inputValue('#activeEntry [aria-label="Prefab"]'),'Dragonqueen')
   await click('[data-tab=forest]')
   await page.waitForSelector('#forestLoad')
   const box=await page.locator('#view').boundingBox()

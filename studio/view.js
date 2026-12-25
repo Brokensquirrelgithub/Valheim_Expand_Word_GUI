@@ -317,6 +317,7 @@ export class View {
       if(!this.world)return
       const {clientWidth:w,clientHeight:h}=this.canvas
       if(!w||!h)return
+      this.overlay?.(w,h)
       document.querySelector('#needle').style.transform=`rotate(${this.bearing}rad)`
       document.querySelector('#zoom').textContent=Math.round(this.zoom*100)+'%'
       const length=1000*(2**Math.round(Math.log2(95*(this.world.settings.radius+this.world.settings.edge)/this.scale/1000)))
@@ -446,7 +447,7 @@ export class View {
       }
       this.onPoint(this.point(e),e)
     }
-    el.onpointerup=()=>{if(drag?.click)this.onPick?.(drag.click)}
+    el.onpointerup=e=>{if(drag?.click)this.onPick?.(drag.click,e)}
     el.onlostpointercapture=()=>{if(drag?.brush)this.onStroke('end');drag=null}
     el.onpointerleave=()=>this.onPoint(null)
   }

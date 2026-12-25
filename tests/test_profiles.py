@@ -33,6 +33,13 @@ class ProfileTests(unittest.TestCase):
     def state(self):
         return self.library.list()['profiles'][0]
 
+    def test_location_options(self):
+        (self.profile/EW).write_text('[Data]\nLocation data = Off\nScale location altitude requirement = true\nRandom locations = true\n')
+        item = self.state()
+        self.assertTrue(item['scaleLocations'])
+        self.assertTrue(item['randomLocations'])
+        self.assertEqual(item['flags']['Location data'], 'Off')
+
     def post(self, state):
         return self.library.handle('/apply', dict(profile='Test',mode='yaml',stamp=state['stamp'],
                                                   revision=state['revision']),self.data)

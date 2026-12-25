@@ -4,7 +4,9 @@ import {zipSync} from 'fflate'
 
 const read=file=>readFileSync(file,'utf8')
 const out='studio.bundle.js'
-await build({entryPoints:['studio/app.js'],outfile:out,bundle:true,minify:true,legalComments:'external',loader:{'.png':'dataurl'}})
+const worker=await build({entryPoints:['studio/site-worker.js'],bundle:true,minify:true,write:false})
+await build({entryPoints:['studio/app.js'],outfile:out,bundle:true,minify:true,legalComments:'external',loader:{'.png':'dataurl'},
+  define:{SITE_WORKER:JSON.stringify(worker.outputFiles[0].text)}})
 const deps=['fast-png','fflate','iobuffer','lucide','pako','three','yaml']
 const notices=deps.map(dep=>dep+'\n\n'+read('node_modules/'+dep+'/LICENSE')).join('\n\n')
 writeFileSync(out+'.LEGAL.txt',notices+'\n\n'+read(out+'.LEGAL.txt'))

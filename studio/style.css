@@ -219,3 +219,41 @@ nav .hasIssue::after{content:'';position:absolute;right:5px;top:7px;background:#
 #bioChecks [hidden]{display:none}
 @media(max-width:650px){nav button{flex-direction:column;padding-block:5px;gap:3px}nav button svg{width:16px;height:16px}}
 
+
+#siteOverlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#pinTip{position:absolute;background:#10191cf5;pointer-events:none;padding:6px 10px;border:1px solid #c3d2d052;border-radius:6px;font-size:12px;z-index:2;box-shadow:0 4px 12px #0007}
+#siteLayers{display:flex;flex-wrap:wrap;gap:5px}
+#siteLayers button{padding:5px 7px;gap:5px;border:1px solid var(--line);color:#a9b5ba}
+#siteLayers i{height:8px;width:8px;border-radius:50%;opacity:.3}
+#siteLayers button.active{color:var(--text);background:#25333a;border-color:#50606a}
+#siteLayers button.active i{opacity:1}
+#siteHeader,#siteDetail,#siteBrowser{gap:9px;grid-template-columns:minmax(0,1fr)}
+#siteHeader [disabled]{opacity:.45}
+#siteHeader #siteSeed{max-width:50%}
+#siteToggle{padding:10px}
+#siteToggle.active{color:var(--gold);border-color:#bc995d;background:#332e25}
+#browseSites{justify-content:space-between}
+#siteFlags:empty,#siteLayers:empty{display:none}
+.siteNote,.siteReason{background:#222f36;font-size:12px;line-height:1.5;padding:8px 10px;border-radius:5px;overflow-wrap:anywhere}
+.siteNote{color:var(--gold);background:#dfb56c0e;border-left:2px solid var(--gold)}
+.siteNote select{font-size:12px}
+#siteFlags .repeatButton{color:var(--gold);white-space:normal;font-size:12px}
+.siteSymbol{font-size:12px;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid currentColor;flex:none;font-weight:700}
+.siteName{display:flex;gap:8px;align-items:center;overflow-wrap:anywhere}
+#siteDetail b,.siteRow b{font-weight:600;font-size:13px;white-space:nowrap}
+#siteDetail .ok,#siteList .ok b{color:#8ad4af}
+#siteDetail :is(.invalid,.failed,.empty),#siteList :is(.invalid,.failed,.empty) b{color:#ffb49e}
+#siteDetail :is(.off,.partial,.unknown),#siteList :is(.off,.partial,.unknown) b{color:var(--gold)}
+#siteDetail details{font-size:12px;color:#bfced5}
+#siteDetail details .row{margin-top:3px}
+#siteDetail .check{margin:1px 0;font-size:13px;color:#96decb}
+#siteDetail .check.rejected{color:#ffb49e}
+#siteSearch,#siteFilter,#pinChoice{font-size:13px}
+#siteBrowser .row{gap:5px}
+.siteRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;width:100%;text-align:left;padding:9px 7px;font-size:13px;color:#dde3e5}
+.siteRow.active{background:#ffffff0e}
+.siteRow span:nth-child(2){overflow:hidden;text-overflow:ellipsis}
+.siteRow small{display:block;font-size:11px;color:#a2b2bb}
+nav button{font-size:11px}
+@media(max-width:1050px){nav{padding-inline:3px}nav button{font-size:10.5px}}
+
