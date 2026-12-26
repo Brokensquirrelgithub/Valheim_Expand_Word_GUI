@@ -622,6 +622,44 @@ function exportWorld(){
   }
   document.querySelectorAll('input[name=mode]').forEach(el=>el.onchange=()=>$('configOptions').style.display=el.value==='yaml'?'none':'grid')
 }
+function updateControls(){
+  if(!document.querySelector('meta[name="worldsmith-updates"]'))return
+  const token=document.querySelector('meta[name="worldsmith-local"]').content
+  const box=node('stack updateBox',`<div class="row"><strong>Worldsmith <span id="appVersion"></span></strong>
+    <button class="small outline" id="checkUpdates" disabled>Check for updates</button></div>
+    <label class="check"><input type="checkbox" id="autoUpdates" disabled>Check GitHub Releases daily</label>
+    <small id="lastUpdateCheck" role="status">Reading update settings…</small>
+    <small>WinSparkle only checks for releases. You choose when to download. Your projects and profiles stay local.</small>`)
+  $('dialog').querySelector('h2').parentElement.after(box)
+  const check=$('checkUpdates'),auto=$('autoUpdates'),last=$('lastUpdateCheck')
+  let busy=false
+  async function request(action){
+    if(busy)return
+    busy=true
+    try{
+      const res=await fetch('/updates?action='+action,{method:'POST',headers:{'X-Worldsmith':token}})
+      if(!res.ok)throw Error()
+      const data=await res.json()
+      if(!box.isConnected)return
+      $('appVersion').textContent='v'+data.version
+      auto.checked=data.automatic
+      auto.disabled=check.disabled=false
+      last.toggleAttribute('data-checked',data.lastCheck>0)
+      last.textContent=data.lastCheck>0?'Last successful check · '+new Date(data.lastCheck*1000).toLocaleString():'No successful check yet.'
+      if(action==='on')last.textContent+=' Daily checks resume on next launch.'
+    }catch{
+      last.textContent='Update service unavailable. Reopen Worldsmith to retry.'
+      auto.disabled=check.disabled=true
+    }finally{busy=false}
+  }
+  check.onclick=()=>request('check')
+  auto.onchange=()=>request(auto.checked?'on':'off')
+  request('status')
+  const timer=setInterval(()=>{
+    if(!box.isConnected||!$('modal').open)return clearInterval(timer)
+    request('status')
+  },2000)
+}
 function help(){
   dialog('Guide & accuracy',`<p><strong>Terrain</strong> uses a square 8 or 16-bit PNG, north at the top. Heightmap amount scales the relief. Higher sea adjustment floods more land. Set vertical exaggeration to 1× for true scale.</p>
   <p><strong>Rules</strong> run top to bottom. Distances use fractions of the radius. A sector starts at south and runs west, north, east. Use the Biomes layer to check results. Multiple world files are previewed in filename order.</p>
@@ -635,6 +673,7 @@ function help(){
   <p><strong>Spawns</strong> · Search by creature, biome or file. Gold shows estimated habitat for one rule. Hover to check exclusions. Test time, weather and world keys without saving those filters. Use Weather &amp; world keys to edit the actual requirements.</p>
   <p><strong>Limits</strong> · Better Continents V3 with Override All, no added noise, default 30 m water, centre mountains allowed. Beach, snow, terrain colors, forest factors and fractional rules are estimates. Biome height adjustments assume Expand World runs after the heightmap. Seed-only generation, zone blending and exact game placements are not simulated.</p>
   <p>Ctrl+S saves a project. Ctrl+Z and Ctrl+Y undo and redo. F fits the map.</p>`)
+  updateControls()
   const notices=$('notices')?.content.textContent
   if(notices)$('dialog').append(button('Software licenses',()=>dialog('Software licenses','<pre>'+esc(notices)+'</pre>'),'small outline'))
 }

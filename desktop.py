@@ -7,7 +7,9 @@ import tempfile
 import threading
 import time
 import traceback
+import uuid
 
+from updates import Updates, VERSION, appcast, load_library
 from worldsmith import BASE, make_server
 
 
@@ -15,6 +17,14 @@ def smoke_test(window, result):
     try:
         if not window.events.loaded.wait(35):
             raise RuntimeError('WebView2 did not finish loading.')
+        window.evaluate_js("document.getElementById('help').click()")
+        for _ in range(150):
+            if window.evaluate_js("!!document.querySelector('#checkUpdates:enabled') && !!document.querySelector('#autoUpdates:checked') && !!document.querySelector('#lastUpdateCheck[data-checked]')"):
+                break
+            time.sleep(.1)
+        else:
+            raise RuntimeError('WinSparkle did not read the local test feed.')
+        window.evaluate_js("document.getElementById('modal').close()")
         window.evaluate_js("document.querySelector('#profiles').click()")
         for _ in range(100):
             if window.evaluate_js("!!document.querySelector('#root')?.value"):
@@ -82,9 +92,27 @@ def run(args):
             Path(scratch) if args.self_test else args.profiles, page) as server:
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
+        test_key = None
         try:
+            dll = BASE / 'WinSparkle.dll'
+            if not getattr(sys, 'frozen', False):
+                dll = BASE / 'build/desktop/WinSparkle.dll'
+            try:
+                library = load_library(dll)
+                if args.self_test:
+                    test_key = 'Software\\WorldsmithTest-' + uuid.uuid4().hex
+                    server.test_feed = appcast()
+                    server.updates = Updates(library, 'http://' + server.host + '/self-test.xml', test_key)
+                else:
+                    server.updates = Updates(library)
+                server.updates.start()
+            except (OSError, AttributeError):
+                if args.self_test:
+                    raise
+                # Keep projects accessible even if the OS cannot load the updater.
+                server.updates = None
             window = webview.create_window(
-                'Worldsmith', 'http://' + server.host + '/', width=1360, height=860,
+                'Worldsmith ' + VERSION, 'http://' + server.host + '/', width=1360, height=860,
                 min_size=(850, 570), maximized=not args.self_test, hidden=args.self_test,
                 background_color='#13191e', text_select=True, confirm_close=not args.self_test,
                 localization={'global.quitConfirmation': 'Close Worldsmith? Unsaved edits will be lost.'})
@@ -97,6 +125,14 @@ def run(args):
         finally:
             server.shutdown()
             worker.join()
+            if server.updates:
+                server.updates.close()
+            if test_key:
+                import winreg
+                try:
+                    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, test_key)
+                except FileNotFoundError:
+                    pass
 
 
 if __name__ == '__main__':

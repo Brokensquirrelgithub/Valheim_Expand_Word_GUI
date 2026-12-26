@@ -306,3 +306,6 @@ nav button{font-size:10.5px}
 .bossRows .partial{color:var(--gold)}
 .bossRows .ok{color:#96decb}
 .bossRows .unknown{color:var(--dim)}
+.updateBox{background:#11191f;padding:14px;border:1px solid var(--line);border-radius:7px;margin:15px 0}
+.updateBox strong{color:var(--gold)}
+.updateBox .check{font-size:13px}

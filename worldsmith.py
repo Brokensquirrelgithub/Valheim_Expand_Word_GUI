@@ -403,10 +403,16 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_GET(self):
-        if self.headers.get('Host') != self.server.host or self.path != '/':
+        if self.headers.get('Host') != self.server.host:
+            return self.send_error(404)
+        if self.path == '/self-test.xml' and self.server.test_feed:
+            return self.send_data(self.server.test_feed, 'application/xml')
+        if self.path != '/':
             return self.send_error(404)
         page = self.server.page
         tag = f'<meta name="worldsmith-local" content="{self.server.token}">'.encode()
+        if self.server.updates:
+            tag += b'<meta name="worldsmith-updates" content="WinSparkle">'
         self.send_data(page.replace(b'<head>', b'<head>'+tag, 1), 'text/html; charset=utf-8')
 
     def do_POST(self):
@@ -419,7 +425,12 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 <= size <= MAX_BYTES:
                 raise ValueError('Request exceeds size limit.')
             query = {k:v[0] for k,v in parse_qs(url.query).items()}
-            result = self.server.library.handle(url.path, query, self.rfile.read(size))
+            if url.path == '/updates' and self.server.updates:
+                if size:
+                    raise ValueError('Unexpected update request body.')
+                result = self.server.updates.request(query.get('action', 'status'))
+            else:
+                result = self.server.library.handle(url.path, query, self.rfile.read(size))
             self.send_data(result, 'application/zip' if isinstance(result,bytes) else 'application/json')
         except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
             # The window can close while a profile scan is returning.
@@ -438,6 +449,7 @@ def make_server(root, page=None):
                             b'<script>'+(BASE/'studio.bundle.js').read_bytes()+b'</script>')
     server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     server.library = library
+    server.updates = server.test_feed = None
     server.page = page
     server.host = f'127.0.0.1:{server.server_port}'
     server.token = secrets.token_urlsafe(32)

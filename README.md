@@ -1,8 +1,22 @@
 # Worldsmith for Valheim
 
-**Windows desktop** · Double-click `Worldsmith.exe` to open the editor in its own window with r2modman support. This single file bundles Python and the editor. It uses the Microsoft Edge WebView2 Runtime on 64-bit Windows. Closing the app stops the local server. Save changes before closing.
+**Windows desktop** · Download [Worldsmith.exe](https://github.com/Brokensquirrelgithub/Valheim_Expand_Word_GUI/releases/latest/download/Worldsmith.exe) and double-click it to open the editor with r2modman support. This single file bundles Python and the editor. It uses the Microsoft Edge WebView2 Runtime on 64-bit Windows. Closing the app stops the local server. Save changes before closing.
 
-To rebuild the executable on Windows, install the Node dependencies with `npm ci`, create an isolated Python environment and install `requirements-desktop.txt` there. Run `python build_desktop.py` with that environment. The output is `dist/Worldsmith.exe`. Run it with `--self-test` for a hidden startup check using a temporary profile directory.
+To rebuild the executable on Windows, install the Node dependencies with `npm ci`, create an isolated x64 Python environment and install `requirements-desktop.txt` there. Run `python build_desktop.py` with that environment. The build fetches a pinned [WinSparkle](https://github.com/vslavik/winsparkle/releases/tag/v0.9.4) archive, checks its SHA-256 digest and caches it in `build/`. The output is `dist/v<VERSION>/Worldsmith.exe`. Run it with `--self-test` for a hidden startup check using a temporary profile directory, a local test feed and isolated update settings.
+
+## Windows updates and privacy
+
+Open **Guide & accuracy** to see the installed version, last successful check, **Check for updates** and the daily check preference. WinSparkle checks the [latest stable release feed](https://github.com/Brokensquirrelgithub/Valheim_Expand_Word_GUI/releases/latest/download/appcast.xml) on launch when due and periodically while running. Daily checks are on by default. After turning checks back on, restart Worldsmith to resume scheduling. Manual checks work independently.
+
+When an update is available, follow the notification to the matching GitHub release. Download the new executable, save your work and close Worldsmith before replacing your old copy. The feed contains a release link only. The app does not run installers. The browser edition and local Python launcher do not check for desktop updates.
+
+Your r2modman profiles, maps, drafts, YAML files, backup archives and folder preferences stay on your computer. The local profile service binds to loopback. No GitHub account or token is needed to check for updates. GitHub receives a normal HTTPS request, including network information and a user agent identifying the app and updater versions. Update preferences are stored at `HKCU\Software\Worldsmith\WinSparkle` for each Windows user.
+
+### Publishing a Windows version
+
+1. Increase `VERSION` in `updates.py` using three numeric components. Commit the release changes. Build from a clean checkout, run the tests and verify `Worldsmith.exe --self-test` returns zero.
+2. Push the tested commit and create a stable GitHub release tagged `v<VERSION>` at that commit. Attach exactly `Worldsmith.exe`, `appcast.xml` and `SHA256SUMS.txt` from that version's folder. Keep these asset names fixed. Never upload the whole `dist` directory, local test data or personal projects.
+3. Mark it latest after all three assets are uploaded. Check the public feed URL above and confirm it returns the new version and the correct tag link. Prereleases should never replace the latest stable feed.
 
 For **live r2modman profiles**, double-click **[Start Worldsmith.cmd](Start%20Worldsmith.cmd)** on Windows or run `python worldsmith.py` with Python 3.10+. Leave the launcher open while editing. It uses the Python standard library, serves the editor on the loopback interface and opens your browser. Close the launcher window to stop it.
 
